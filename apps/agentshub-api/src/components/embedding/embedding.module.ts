@@ -14,8 +14,9 @@ export const embeddingProvider = { provide: EmbeddingProvider, useFactory: () =>
 
 /**
  * D-52: vectors for products and briefs (EmbeddingQueue → EmbeddingSyncService) and the semantic half of their text
- * search (VectorSearchService), fused with a keyword ranking by HybridSearchService (D-53), the one the lists use. It reads and writes the two collections through their models, so ProductModule and
- * BriefModule can import it without a cycle. Needs EventEmitterModule.forRoot() in the app (AppModule).
+ * search (VectorSearchService), fused with a keyword ranking by HybridSearchService (D-53), the one the lists use. It
+ * reads and writes the two collections through their models, so ProductModule and BriefModule can import it without a
+ * cycle. Needs EventEmitterModule.forRoot() in the app (AppModule).
  */
 @Module({
 	imports: [

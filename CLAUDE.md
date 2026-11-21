@@ -10,7 +10,7 @@ This repo is a **copy of Nestar** (a real estate platform), and it is being conv
 - **USER** members publish **Briefs**, which describe a business need for a custom agent.
 - Contact happens off-platform: email/WhatsApp on the profile, shown to logged-in members only (D-07, D-08).
 
-**`docs/agentshub-er.md` is the source of truth** for every schema, DTO, enum and GraphQL type. `docs/decisions.md` records the reasons (D-01 … D-53). If code and the ER doc disagree, fix one of them on purpose and record why in `docs/decisions.md`. New decisions start as **Proposed**. Never delete a decision; mark it **Superseded by D-XX** instead.
+**`docs/agentshub-er.md` is the source of truth** for every schema, DTO, enum and GraphQL type. `docs/decisions.md` records the reasons (D-01 … D-54). If code and the ER doc disagree, fix one of them on purpose and record why in `docs/decisions.md`. New decisions start as **Proposed**. Never delete a decision; mark it **Superseded by D-XX** instead.
 
 The code is still almost entirely Nestar. Main conversions:
 
@@ -92,7 +92,8 @@ apps/
                           offer (offers + invites, D-48; reads briefs/products through their models, since
                           BriefModule imports OfferModule), chat (1:1 conversations on offers, D-49), notification (D-50),
                           embedding (vectors + semantic search for products and briefs, D-52; the batch app runs its
-                          reconcile job; hybrid ranking with the $text index, D-53)
+                          reconcile job; hybrid ranking with the $text index, D-53), assistant (the AI assistant,
+                          RAG over the agents, D-54; built in steps R1–R8)
                           (all registered in components.module.ts)
     schemas/<Name>.model.ts   plain mongoose Schema, default export, { timestamps: true, collection }
                               Notice and Notification schemas exist but have no module yet

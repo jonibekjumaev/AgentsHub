@@ -140,6 +140,23 @@ export const vectorSearchMinScore = 0.6;
 export const keywordSearchLimit = 200;
 /** D-53: Reciprocal Rank Fusion constant (k in 1 / (k + rank)); 60 is the usual value, larger flattens the ranks. */
 export const rankFusionK = 60;
+
+/** ---------------------------- AI ASSISTANT (D-54) ---------------------------- */
+
+/** How many of the hybrid-ranked products the assistant looks at before its own ordering. */
+export const assistantCandidatePool = 20;
+/** How many candidates go into the prompt (the model picks at most 3 of them). */
+export const assistantCandidateCount = 8;
+/**
+ * How much the stored productRank can lift a candidate: score = relevance × (1 + weight × rank / best rank), relevance =
+ * 1 / (rankFusionK + position). At 0.25 the best-rated agent passes an unrated one up to 15 places ahead of it, so the
+ * rank decides among similar matches while relevance still leads. Tuned in R8.
+ */
+export const assistantQualityWeight = 0.25;
+/** A description is cut to this many characters in the prompt: enough to judge the fit, bounded cost. */
+export const assistantSummaryLength = 500;
+/** At most this many tags per candidate in the prompt. */
+export const assistantTagLimit = 8;
 export const productVectorIndex = 'product_embedding';
 export const briefVectorIndex = 'brief_embedding';
 

@@ -1259,3 +1259,22 @@
   - Mongoose builds the text indexes at startup (`autoIndex`); on a large collection the first build takes a while, and until then searches rank by meaning only.
   - Next (not here): the RAG assistant on the same retrieval.
 
+## D-54 — AI assistant (RAG): scope, model, access and limits
+
+**Status:** Accepted
+
+- **Context:** With hybrid retrieval in place (D-52, D-53), the next AI feature is an assistant: a visitor describes a business problem in their own words and gets the 1–3 agents that fit, each with a reason, or a suggestion to post a brief when nothing fits. AgentsHub is a portfolio project: most visitors are recruiters and clients who should be able to try it at once. Every answer is a paid LLM call, and agent descriptions are written by creators, so they are untrusted text inside the prompt.
+- **Decision:**
+  1. **Model:** Claude Haiku 5.5 through the Anthropic API, behind an `LlmProvider` abstraction (as `EmbeddingProvider`, D-52), so the provider can change in one place. `ANTHROPIC_API_KEY` turns it on; without it the assistant answers with plain search results.
+  2. **Scope:** AgentsHub only: finding agents, posting a brief, how the site works. Any other request gets a short redirect ("I help you find an AI agent on AgentsHub — describe your problem"). More limits of this kind are added as they come up.
+  3. **Retrieval and ranking in code:** `HybridSearchService` picks the candidates; the order among them uses relevance plus the stored `productRank` (nightly score). Ratings and counts reach the model only as structured fields from the database, never from descriptions. The model chooses among the candidates and explains; it cannot add an agent.
+  4. **Answers are checked:** structured JSON (answer, picks with productId and reason, suggestBrief); every productId must be one of the candidates, at most 3 picks; agent cards come from the database, not from model text.
+  5. **Access:** everyone, guests included (the portfolio must be tryable without signing up). Limits per day: a guest 15 questions per IP, then "log in to continue"; a member 100. A site-wide cap of 2,000 LLM calls a day protects the account; past it, plain search results until the next day. Questions up to 500 characters, short answers (`max_tokens`), identical questions cached. Prepaid credits without auto-reload are the last limit. IP limits need `TRUST_PROXY=1` behind a proxy (D-51).
+  6. **UI:** a floating widget on the right. Home page: a small "Ask anything" card slides in after the visitor scrolls past the hero; other public pages (`/agents`, `/agents/[id]`, `/briefs`, `/creators`): the card is there at once. It opens into a panel only when clicked (never by itself); closed is remembered. Mobile: a round button and a full-screen panel. Not shown on login/signup, dashboard or admin pages.
+  7. **Not in v1:** the creator side ("briefs that fit my agents"; a creator asking gets a link to `/briefs` with the text as a search), streaming, multi-turn conversation.
+  8. **Prompt injection:** besides 3 and 4, descriptions go into a delimited data block the model is told to treat as data, and a later step (D-55) flags descriptions that read like instructions to an AI.
+- **Reason:** Ranking and validation in code make the model's influence small and checkable: a manipulative description can at most change the wording or the order among real candidates. Open access with layered limits keeps the demo tryable while the worst-case cost stays fixed by the daily cap and the prepaid balance.
+- **Consequence:**
+  - New env: `ANTHROPIC_API_KEY` (and optional model / limits).
+  - Build order: R1 retrieval → R2 `LlmProvider` → R3 prompt → R4 output validation → R5 service, GraphQL, limits → R6 description flagging (D-55) → R7 widget → R8 evaluation set (with an injected "malicious" agent).
+

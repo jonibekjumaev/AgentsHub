@@ -19,7 +19,7 @@ export const productTextKeys = ['productTitle', 'productCategory', 'productTags'
 export const briefTextKeys = ['briefTitle', 'briefCategory', 'briefContent'] as const;
 
 /** CUSTOMER_SUPPORT → "customer support": the words carry meaning for the model, the constant does not. */
-const categoryWords = (category: string): string => category.toLowerCase().replace(/_/g, ' ');
+export const categoryWords = (category: string): string => category.toLowerCase().replace(/_/g, ' ');
 
 /**
  * D-52: the one place that decides what a vector means. Labelled lines, so the model sees which words are the title
