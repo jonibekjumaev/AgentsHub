@@ -157,6 +157,21 @@ export const assistantQualityWeight = 0.25;
 export const assistantSummaryLength = 500;
 /** At most this many tags per candidate in the prompt. */
 export const assistantTagLimit = 8;
+/** The model when ASSISTANT_MODEL is not set (D-54). */
+export const defaultAssistantModel = 'claude-haiku-5-5';
+/** One LLM call may take this long (the SDK retries once inside it); past it the visitor gets plain search results. */
+export const llmTimeoutMs = 20_000;
+/** Retries of a failed LLM call (rate limit, overload, network); each attempt waits within llmTimeoutMs. */
+export const llmMaxRetries = 1;
+/**
+ * Output budget of one answer, thinking included: Haiku 5.5 thinks adaptively by default and its thinking tokens count
+ * toward max_tokens, so a tight limit could stop before the JSON. The answer itself is a few hundred tokens.
+ */
+export const assistantMaxTokens = 2_000;
+/** Thinking depth: choosing among 8 known agents is simple; low skips thinking where it is not needed (faster, cheaper). */
+export const assistantEffort = 'low';
+/** A question is cut to this length in the prompt (the API rejects longer ones before that, R5). */
+export const assistantQuestionMaxLength = 500;
 export const productVectorIndex = 'product_embedding';
 export const briefVectorIndex = 'brief_embedding';
 

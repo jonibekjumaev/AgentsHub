@@ -1277,4 +1277,5 @@
 - **Consequence:**
   - New env: `ANTHROPIC_API_KEY` (and optional model / limits).
   - Build order: R1 retrieval → R2 `LlmProvider` → R3 prompt → R4 output validation → R5 service, GraphQL, limits → R6 description flagging (D-55) → R7 widget → R8 evaluation set (with an injected "malicious" agent).
+  - Model settings (R2/R3): structured outputs (`output_config.format`, GA) with a fixed schema; candidates are named A1…A8 in the prompt and the schema's `ref` is that fixed enum, so the API only accepts a candidate's name and the compiled grammar stays cached. Haiku 5.5 thinks adaptively by default and thinking counts toward `max_tokens`, so `effort: low` and `max_tokens` 2,000 (the answer itself is a few hundred tokens).
 

@@ -31,6 +31,7 @@
     "create-search-indexes": "ts-node --transpile-only -P tsconfig.json scripts/create-search-indexes.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.12.0",
     "@apollo/server": "^4.9.5",
     "@nestjs/apollo": "^12.0.10",
     "@nestjs/axios": "^3.0.1",

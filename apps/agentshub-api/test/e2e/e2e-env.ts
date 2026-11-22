@@ -26,3 +26,5 @@ process.env.SECRET_TOKEN = 'e2e-throwaway-secret'; // only this test run knows i
 // D-52: no embedding provider in tests, even when .env has a key: nothing is sent to Voyage and every text search uses
 // the keyword fallback (the in-memory mongod has no vectorSearch index anyway)
 process.env.VOYAGE_API_KEY = '';
+// D-54: no LLM either: the assistant answers with search results, nothing is sent to Anthropic
+process.env.ANTHROPIC_API_KEY = '';
