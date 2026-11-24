@@ -4,7 +4,7 @@ import { Types } from 'mongoose';
 import { createMockModel, MockModel } from '../../../test/utils/mock-model';
 import { assistantCandidateCount, assistantCandidatePool } from '../../libs/config';
 import { EmbeddingKind } from '../../libs/enums/embedding.enum';
-import { ProductPricing, ProductStatus } from '../../libs/enums/product.enum';
+import { ProductFlagStatus, ProductPricing, ProductStatus } from '../../libs/enums/product.enum';
 import type { ObjectId } from '../../libs/types/common';
 import { HybridSearchService } from '../embedding/hybrid-search.service';
 import { AssistantRetriever, orderCandidates, summarize } from './assistant-retriever';
@@ -117,7 +117,12 @@ describe('AssistantRetriever (D-54, R1)', () => {
 			},
 		]);
 		const [query, projection] = productModel.find.mock.calls[0] as [Record<string, unknown>, Record<string, number>];
-		expect(query).toEqual({ _id: { $in: [a] }, productStatus: ProductStatus.ACTIVE });
+		// D-55: a FLAGGED product never reaches the prompt
+		expect(query).toEqual({
+			_id: { $in: [a] },
+			productStatus: ProductStatus.ACTIVE,
+			productFlagStatus: { $ne: ProductFlagStatus.FLAGGED },
+		});
 		// only what the prompt needs: no images, owner, embedding…
 		expect(Object.keys(projection).sort()).toEqual(
 			[

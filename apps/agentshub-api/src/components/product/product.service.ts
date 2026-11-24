@@ -21,7 +21,7 @@ import { Products, Product, ProductFacets } from '../../libs/dto/product/product
 import { Direction, Message } from '../../libs/enums/common.enum';
 import { MemberService } from '../member/member.service';
 import { ObjectId, StatisticModifier, T } from '../../libs/types/common';
-import { ProductPricing, ProductStatus } from '../../libs/enums/product.enum';
+import { ProductFlagStatus, ProductPricing, ProductStatus } from '../../libs/enums/product.enum';
 import { AgentCategory } from '../../libs/enums/agent-category.enum';
 import { MemberType } from '../../libs/enums/member.enum';
 import { ViewGroup } from '../../libs/enums/view.enum';
@@ -46,6 +46,7 @@ import { EmbeddingKind, EmbeddingStatus } from '../../libs/enums/embedding.enum'
 import { EmbeddingQueue } from '../embedding/embedding-queue';
 import { HybridSearchService } from '../embedding/hybrid-search.service';
 import { productTextKeys } from '../embedding/embedding-text';
+import { findInjectionSignals } from '../../libs/prompt-injection';
 
 type FacetRow = { _id: string; count: number };
 
@@ -92,9 +93,11 @@ export class ProductService {
 		if (input.productTags) input.productTags = normalizeTags(input.productTags);
 		this.checkPricingRule(input.productPricing, input.productPrice);
 		if (input.productPrice === null) delete input.productPrice; // FREE / CUSTOM: no price is stored (D-03)
+		// D-55: text that speaks to an AI keeps the product out of the assistant until an admin reviews it
+		const signals = findInjectionSignals([input.productTitle, input.productDesc, ...(input.productTags ?? [])]);
 		let result: HydratedDocument<Product>;
 		try {
-			result = await this.productModel.create(input);
+			result = await this.productModel.create(signals.length ? { ...input, ...flaggedFields(signals) } : input);
 		} catch (err) {
 			console.log('Error: Service.model', describeDbError(err));
 			if (isDuplicateKeyError(err)) throw new ConflictException(Message.USED_PRODUCT_TITLE);
@@ -355,10 +358,14 @@ export class ProductService {
 	}
 
 	public async getAllProductsByAdmin(input: AllProductsInquiry): Promise<Products> {
-		const { productStatus } = input.search;
+		const { productStatus, productFlagStatus } = input.search;
 		const match: T = {};
 
 		if (productStatus) match.productStatus = productStatus;
+		// D-55: products saved before the check have no flag field: they count as NONE
+		if (productFlagStatus === ProductFlagStatus.NONE) {
+			match.productFlagStatus = { $nin: [ProductFlagStatus.FLAGGED, ProductFlagStatus.CLEARED] };
+		} else if (productFlagStatus) match.productFlagStatus = productFlagStatus;
 		this.shapeMatchQuery(match, input.search);
 
 		const result = await this.productModel
@@ -386,6 +393,22 @@ export class ProductService {
 	public async updateProductByAdmin(input: ProductUpdate): Promise<Product> {
 		// admins may make the same status changes as the owner (D-29)
 		return await this.applyProductUpdate({ _id: input._id }, input);
+	}
+
+	/**
+	 * D-55: an admin reviewed a FLAGGED product and found it harmless: CLEARED, so the assistant may recommend it again.
+	 * Only a FLAGGED product can be cleared; the reasons stay for the record. A later text change checks it again.
+	 */
+	public async clearProductFlagByAdmin(productId: ObjectId): Promise<Product> {
+		const result = await this.productModel
+			.findOneAndUpdate(
+				{ _id: productId, productFlagStatus: ProductFlagStatus.FLAGGED },
+				{ productFlagStatus: ProductFlagStatus.CLEARED },
+				{ new: true },
+			)
+			.exec();
+		if (!result) throw new NotFoundException(Message.UPDATE_FAILED);
+		return result;
 	}
 
 	public async removeProductByAdmin(productId: ObjectId): Promise<Product> {
@@ -448,7 +471,7 @@ export class ProductService {
 
 		const stored = await this.productModel
 			.findOne({ ...search, productStatus: { $ne: ProductStatus.DELETE } })
-			.select('productStatus productPricing productPrice')
+			.select('productStatus productPricing productPrice productTitle productDesc productTags productFlagStatus')
 			.lean()
 			.exec();
 		if (!stored) throw new NotFoundException(Message.UPDATE_FAILED);
@@ -459,6 +482,19 @@ export class ProductService {
 		// D-52: a text change makes the vector stale at once (the reconcile job sees it even if the sync below is lost)
 		const textChanged = productTextKeys.some((key) => input[key] !== undefined);
 		if (textChanged) Object.assign(update, { embeddingStatus: EmbeddingStatus.PENDING, embeddingAttempts: 0 });
+		// D-55: the check runs on the final text (stored values merged with the input); a new text needs a new review
+		if (textChanged) {
+			const signals = findInjectionSignals([
+				input.productTitle ?? stored.productTitle,
+				input.productDesc ?? stored.productDesc,
+				...(input.productTags ?? stored.productTags ?? []),
+			]);
+			if (signals.length) Object.assign(update, flaggedFields(signals));
+			else if (stored.productFlagStatus && stored.productFlagStatus !== ProductFlagStatus.NONE) {
+				update.productFlagStatus = ProductFlagStatus.NONE;
+				update.$unset = { ...(update.$unset as object | undefined), productFlagReasons: 1, productFlaggedAt: 1 };
+			}
+		}
 
 		let result: HydratedDocument<Product> | null;
 		try {
@@ -522,3 +558,10 @@ export class ProductService {
 		return update;
 	}
 }
+
+/** D-55: the fields of a product whose text matched the prompt-injection rules. */
+const flaggedFields = (reasons: string[]) => ({
+	productFlagStatus: ProductFlagStatus.FLAGGED,
+	productFlagReasons: reasons,
+	productFlaggedAt: new Date(),
+});

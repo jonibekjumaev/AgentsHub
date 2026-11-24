@@ -1,6 +1,6 @@
 import { Schema } from 'mongoose';
 import { EmbeddingStatus } from '../libs/enums/embedding.enum';
-import { ProductPricing, ProductStatus } from '../libs/enums/product.enum';
+import { ProductFlagStatus, ProductPricing, ProductStatus } from '../libs/enums/product.enum';
 import { AgentCategory } from '../libs/enums/agent-category.enum';
 
 const ProductSchema = new Schema(
@@ -83,6 +83,23 @@ const ProductSchema = new Schema(
 		},
 
 		deletedAt: {
+			type: Date,
+		},
+
+		// D-55: the prompt-injection check of the text (title, description, tags); FLAGGED stays out of the assistant
+		productFlagStatus: {
+			type: String,
+			enum: ProductFlagStatus,
+			default: ProductFlagStatus.NONE,
+		},
+
+		// D-55: the ids of the rules that matched (prompt-injection.ts); empty unless FLAGGED or CLEARED
+		productFlagReasons: {
+			type: [String],
+			default: undefined,
+		},
+
+		productFlaggedAt: {
 			type: Date,
 		},
 

@@ -18,7 +18,12 @@ export class LoginThrottle {
 	/** Throws 429 TOO_MANY_LOGIN_ATTEMPTS while this address has too many recent failures on this nick. */
 	public assertAllowed(address: string, memberNick: string, now: number = Date.now()): void {
 		if (this.recent(this.key(address, memberNick), now).length >= loginFailureLimit) {
-			throw new HttpException(Message.TOO_MANY_LOGIN_ATTEMPTS, HttpStatus.TOO_MANY_REQUESTS);
+			// an object body with statusCode, like Nest's built-in exceptions: @nestjs/apollo passes the status on to
+			// formatError only then; a plain string body arrives as INTERNAL_SERVER_ERROR with no status
+			throw new HttpException(
+				HttpException.createBody(Message.TOO_MANY_LOGIN_ATTEMPTS, 'Too Many Requests', HttpStatus.TOO_MANY_REQUESTS),
+				HttpStatus.TOO_MANY_REQUESTS,
+			);
 		}
 	}
 

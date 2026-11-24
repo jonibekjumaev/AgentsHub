@@ -934,6 +934,32 @@ A member blocked or deleted while connected gets `You are not authenticated, ple
 - Reconnect after login / logout so the socket uses the new token.
 - Private messages are not in this socket chat: they are the 1:1 conversations on offers (3.6b, D-49), which push over the same socket.
 
+### 3.11b AI assistant (D-54)
+
+One mutation, for guests and members (send the token when there is one):
+
+```graphql
+mutation ($input: AssistantInput!) {
+  askAssistant(input: $input) {
+    status          # ANSWERED | SEARCH_ONLY | LIMIT_REACHED
+    answer          # the model's text, plain; "" for SEARCH_ONLY and LIMIT_REACHED
+    outOfScope      # the question was not about AgentsHub
+    picks { reason product { _id productTitle productImages productPricing productPrice memberData { memberNick } meLiked { myFavorite } } }
+    brief { title content }   # a draft for the brief form when no agent fits; null otherwise
+    loginRequired   # LIMIT_REACHED for a guest
+    remainingToday
+  }
+}
+```
+
+- `input.question`: 1–500 characters (blank after trimming → `BAD_REQUEST`). `input.previousQuestion` (optional, up to 500): the visitor's previous question in the open conversation, so a follow-up ("a cheaper one?") is understood; send only the last one, and none after the conversation is cleared. `input.locale`: `EN` / `UZ` / `KO`, the site's current language; the answer follows the question's language, and the site language when the question's is unclear.
+- Limits per day (UTC): a guest 15 per IP address, a member 100. Repeated questions (same text and language, within 10 minutes) come from a cache and do not count.
+- **ANSWERED:** show `answer`, then the picks as agent cards with `reason` under each. With `brief`, show a "Post a brief" button that opens the brief form filled with `brief.title` / `brief.content` (only for a member who can post briefs; a guest logs in first).
+- **SEARCH_ONLY:** the model was not used (no key, an outage, the site's daily cap). `answer` is empty: show your own localized line ("Here are the closest matches") above the picks; reasons are empty.
+- **LIMIT_REACHED:** no picks. `loginRequired: true` → "You've used today's free questions. Log in to continue" with a login button; otherwise "You've used today's questions; come back tomorrow".
+- `outOfScope: true`: show `answer` only (it invites the visitor to describe a business problem).
+- Render every text as plain text. Links, emails and phone numbers are already removed on the server.
+
 ### 3.12 Admin pages
 
 All `*ByAdmin` operations need an `ADMIN` token; others get `FORBIDDEN` `"Allowed only for members with specific roles!"`.
@@ -950,7 +976,8 @@ All `*ByAdmin` operations need an `ADMIN` token; others get `FORBIDDEN` `"Allowe
 
 **Products**
 
-- `getAllProductsByAdmin(input: AllProductsInquiry!)`: every status, including `PAUSED` and `DELETE`. `search` (`ALPISearch`): `productStatus`, `memberId`, `periodsRange`, plus the 3.3 filters.
+- `getAllProductsByAdmin(input: AllProductsInquiry!)`: every status, including `PAUSED` and `DELETE`. `search` (`ALPISearch`): `productStatus`, `memberId`, `periodsRange`, `productFlagStatus` (D-55), plus the 3.3 filters.
+- **Flag review (D-55):** a product whose title, description or tags read like instructions to an AI is saved with `productFlagStatus: FLAGGED` and `productFlagReasons` (rule ids such as `ignore_instructions`, `recommend_only`). It stays in the catalog and in search, but the AI assistant never recommends it. Admin queue: `getAllProductsByAdmin` with `search: { productFlagStatus: FLAGGED }`; show the reasons and the text. Harmless → `clearProductFlagByAdmin(productId)` (→ `CLEARED`; only a FLAGGED product, otherwise `UPDATE_FAILED`). Harmful → pause or delete it with `updateProductByAdmin`. A creator who edits the text gets a new check (a CLEARED product can be flagged again).
 - `updateProductByAdmin(input: ProductUpdate!)`: same field rules, price rule and status table as the owner (D-29): pause, resume, delete. A deleted or missing product → `NOT_FOUND` `"Update failed!"`.
 - `getProduct` returns paused products to admins (with no view counted), but not deleted ones; use the admin list for those.
 

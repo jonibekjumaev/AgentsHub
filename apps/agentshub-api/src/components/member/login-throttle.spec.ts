@@ -19,6 +19,8 @@ describe('LoginThrottle (D-51)', () => {
 		expect(error).toBeInstanceOf(HttpException);
 		expect((error as HttpException).getStatus()).toBe(429);
 		expect((error as HttpException).message).toBe(Message.TOO_MANY_LOGIN_ATTEMPTS);
+		// statusCode in the body is what lets @nestjs/apollo hand the 429 to formatError (→ TOO_MANY_REQUESTS)
+		expect((error as HttpException).getResponse()).toMatchObject({ statusCode: 429 });
 
 		// the first failure (T0) leaves the window: one fewer than the limit again
 		expect(() => throttle.assertAllowed('ip', 'alice', T0 + loginFailureWindowMs)).not.toThrow();

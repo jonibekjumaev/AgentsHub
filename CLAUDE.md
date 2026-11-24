@@ -10,7 +10,7 @@ This repo is a **copy of Nestar** (a real estate platform), and it is being conv
 - **USER** members publish **Briefs**, which describe a business need for a custom agent.
 - Contact happens off-platform: email/WhatsApp on the profile, shown to logged-in members only (D-07, D-08).
 
-**`docs/agentshub-er.md` is the source of truth** for every schema, DTO, enum and GraphQL type. `docs/decisions.md` records the reasons (D-01 … D-54). If code and the ER doc disagree, fix one of them on purpose and record why in `docs/decisions.md`. New decisions start as **Proposed**. Never delete a decision; mark it **Superseded by D-XX** instead.
+**`docs/agentshub-er.md` is the source of truth** for every schema, DTO, enum and GraphQL type. `docs/decisions.md` records the reasons (D-01 … D-55). If code and the ER doc disagree, fix one of them on purpose and record why in `docs/decisions.md`. New decisions start as **Proposed**. Never delete a decision; mark it **Superseded by D-XX** instead.
 
 The code is still almost entirely Nestar. Main conversions:
 
@@ -61,7 +61,10 @@ The code is still almost entirely Nestar. Main conversions:
 | `npm run clean:uploads` | Dry run: lists uploaded images no document references, older than 24 h (D-36). `-- --apply` deletes them. Run from the repo root on the machine that serves `uploads/` |
 | `npm run cleanup:follows` | Dev only. Dry run: per deleted member or admin, how many follows would be removed (D-39, D-40). `-- --apply` removes them and fixes the other side's counters |
 | `npm run optimize:uploads` | Dry run: lists stored images over 1600px, with metadata or over 500 KB (D-41). `-- --apply` re-encodes them in place (same name and format). No database needed |
-| `npm run batch:run -- <job>` | Dev only (refuses `NODE_ENV=production`). Runs a batch job once without the scheduler: `rollback`, `products`, `creators` or `all` (default, nightly order). Prints the counts and the top 5 products and creators |
+| `npm run batch:run -- <job>` | Dev only (refuses `NODE_ENV=production`). Runs a batch job once without the scheduler: `rollback`, `products`, `creators`, `offers`, `embeddings` (D-52 backfill, not part of `all`) or `all` (default, nightly order). Prints the counts and the top 5 products and creators |
+| `npm run create-search-indexes` | Creates or updates the Atlas vectorSearch indexes of products and briefs (D-52). Allowed in production |
+| `npm run check-product-flags` | Runs the prompt-injection check (D-55) on products saved before it existed; never touches checked or CLEARED ones. Allowed in production |
+| `npm run eval:assistant` | Dev only. Evaluates the AI assistant (D-54, R8) on its own database `MONGODB_EVAL` (name must contain "eval"; its products are replaced by fixtures): 27 questions through the real retriever and service. `-- --retrieval-only` without Claude, `-- --only=<ids>`. Needs `VOYAGE_API_KEY` (+ `ANTHROPIC_API_KEY`); results in `eval-results/` |
 
 Known issues, so you don't trip over them:
 

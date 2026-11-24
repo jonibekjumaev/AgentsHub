@@ -28,7 +28,9 @@
     "clean:uploads": "ts-node --transpile-only -P tsconfig.json scripts/clean-uploads.ts",
     "cleanup:follows": "ts-node --transpile-only -P tsconfig.json scripts/cleanup-follows.ts",
     "optimize:uploads": "ts-node --transpile-only -P tsconfig.json scripts/optimize-uploads.ts",
-    "create-search-indexes": "ts-node --transpile-only -P tsconfig.json scripts/create-search-indexes.ts"
+    "create-search-indexes": "ts-node --transpile-only -P tsconfig.json scripts/create-search-indexes.ts",
+    "check-product-flags": "ts-node --transpile-only -P tsconfig.json scripts/check-product-flags.ts",
+    "eval:assistant": "ts-node --transpile-only -P tsconfig.json scripts/eval-assistant.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.12.0",

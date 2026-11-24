@@ -140,6 +140,15 @@ export class ProductResolver {
 		return await this.productService.updateProductByAdmin(input);
 	}
 
+	/** D-55: a reviewed FLAGGED product may be recommended by the assistant again */
+	@Roles(MemberType.ADMIN)
+	@UseGuards(RolesGuard)
+	@Mutation(() => Product)
+	public async clearProductFlagByAdmin(@Args('productId', ObjectIdPipe) input: string): Promise<Product> {
+		console.log('Mutation: clearProductFlagByAdmin');
+		return await this.productService.clearProductFlagByAdmin(shapeInToMongoObjectId(input));
+	}
+
 	@Roles(MemberType.ADMIN)
 	@UseGuards(RolesGuard)
 	@Mutation(() => Product)

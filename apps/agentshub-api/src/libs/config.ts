@@ -172,6 +172,21 @@ export const assistantMaxTokens = 2_000;
 export const assistantEffort = 'low';
 /** A question is cut to this length in the prompt (the API rejects longer ones before that, R5). */
 export const assistantQuestionMaxLength = 500;
+/** Questions a day (D-54): a guest per IP, then "log in to continue"; a member per account. */
+export const assistantGuestDailyLimit = 15;
+export const assistantMemberDailyLimit = 100;
+/** LLM calls a day for the whole site (D-54): past it everyone gets search results until the next UTC day. */
+export const assistantDailyCallCap = 2_000;
+/** Identical questions (same prompt version and site language) within this time are answered from memory, for free. */
+export const assistantCacheTtlMs = 10 * 60 * 1000;
+export const assistantCacheSize = 500;
+/** Most agents one answer recommends (R4 keeps the first ones). */
+export const assistantMaxPicks = 3;
+/** Text limits of an answer (R4 cuts at a word): the visible answer, one pick's reason, a brief draft. */
+export const assistantAnswerMaxLength = 400;
+export const assistantReasonMaxLength = 200;
+export const assistantBriefTitleMaxLength = 80;
+export const assistantBriefContentMaxLength = 1_000;
 export const productVectorIndex = 'product_embedding';
 export const briefVectorIndex = 'brief_embedding';
 

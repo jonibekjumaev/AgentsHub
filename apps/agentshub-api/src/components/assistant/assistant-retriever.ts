@@ -10,7 +10,7 @@ import {
 	rankFusionK,
 } from '../../libs/config';
 import { EmbeddingKind } from '../../libs/enums/embedding.enum';
-import { ProductPricing, ProductStatus } from '../../libs/enums/product.enum';
+import { ProductFlagStatus, ProductPricing, ProductStatus } from '../../libs/enums/product.enum';
 import type { ObjectId } from '../../libs/types/common';
 import { categoryWords } from '../embedding/embedding-text';
 import { HybridSearchService } from '../embedding/hybrid-search.service';
@@ -96,7 +96,8 @@ export class AssistantRetriever {
 
 		const docs = await this.productModel
 			.find(
-				{ _id: { $in: pool }, ...filter },
+				// D-55: a FLAGGED product stays in the catalog but out of the assistant until an admin clears it
+				{ _id: { $in: pool }, ...filter, productFlagStatus: { $ne: ProductFlagStatus.FLAGGED } },
 				{
 					productTitle: 1,
 					productCategory: 1,

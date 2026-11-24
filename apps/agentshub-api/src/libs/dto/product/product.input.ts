@@ -20,7 +20,7 @@ import {
 	ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { ProductPricing, ProductStatus } from '../../enums/product.enum';
+import { ProductFlagStatus, ProductPricing, ProductStatus } from '../../enums/product.enum';
 import { AgentCategory } from '../../enums/agent-category.enum';
 import type { ObjectId } from '../../types/common';
 import {
@@ -248,6 +248,12 @@ class ALPISearch extends ProductFilters {
 	@IsOptional()
 	@Field(() => PeriodsRange, { nullable: true })
 	periodsRange?: PeriodsRange;
+
+	/** D-55: FLAGGED for the review queue; NONE also matches products saved before the check existed */
+	@IsOptional()
+	@IsEnum(ProductFlagStatus)
+	@Field(() => ProductFlagStatus, { nullable: true })
+	productFlagStatus?: ProductFlagStatus;
 }
 
 @InputType()

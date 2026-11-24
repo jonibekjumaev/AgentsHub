@@ -82,6 +82,9 @@ Removed from Nestar: `memberAddress`, `memberProperties`.
 | productDesc | string | NN | | required, 20–3000 characters: a listing needs a description, and semantic search relies on it (D-18, D-52). Can't be cleared on update |
 | memberId | ObjectId | NN | FK → members | owner, must be a CREATOR |
 | deletedAt | date | | | |
+| productFlagStatus | enum ProductFlagStatus | | | `NONE` (default), `FLAGGED`, `CLEARED`: the prompt-injection check of the text (D-55); missing on products saved before it = NONE |
+| productFlagReasons | string[] | | | the ids of the rules that matched (D-55) |
+| productFlaggedAt | date | | | when it was last flagged (D-55) |
 | embedding | number[1024] | | | D-52: vector of title + category + tags + description. Never selected, never in GraphQL |
 | embeddingStatus | enum EmbeddingStatus | NN | | D-52: `PENDING` (default; also missing = before D-52), `READY`, `FAILED` |
 | embeddingModel | string | | | D-52: the model that made `embedding` |
@@ -348,6 +351,18 @@ Indexes:
 | updatedAt | date | NN | | |
 
 Indexes (D-50): `{ receiverId: 1, createdAt: -1 }`, `{ receiverId: 1, notificationStatus: 1 }`, `{ notificationType: 1, authorId: 1, receiverId: 1 }`, TTL `{ createdAt: 1 }` after 90 days.
+
+### assistantusages (new, D-54)
+
+Daily counters of the AI assistant's limits. One document per UTC day and key.
+
+| Field | Type | NN | Key | Notes |
+|---|---|---|---|---|
+| _id | string | NN | PK | `<YYYY-MM-DD>\|<key>`; key `guest:<ip>`, `member:<id>` or `site` (LLM calls of the whole site) |
+| count | number | NN | | questions (or LLM calls) used that day |
+| expiresAt | date | NN | | the day after next, 00:00 UTC |
+
+Indexes: TTL `{ expiresAt: 1 }` (expireAfterSeconds 0). A counter goes up with one `findOneAndUpdate` filtered on `count < limit` with upsert: at the limit the insert of the same `_id` is refused (E11000), which reads as "used up".
 
 ### Not included in the MVP
 

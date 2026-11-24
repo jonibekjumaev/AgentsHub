@@ -1,6 +1,6 @@
 import { Field, Float, Int, ObjectType } from '@nestjs/graphql';
 import type { ObjectId } from '../../types/common';
-import { ProductPricing, ProductStatus } from '../../enums/product.enum';
+import { ProductFlagStatus, ProductPricing, ProductStatus } from '../../enums/product.enum';
 import { AgentCategory } from '../../enums/agent-category.enum';
 import { Member, TotalCounter } from '../member/member';
 import { CategoryFacet } from '../facet';
@@ -60,6 +60,17 @@ export class Product {
 
 	@Field(() => Date, { nullable: true })
 	deletedAt?: Date;
+
+	/** D-55: the prompt-injection check; null on products saved before it existed (= NONE) */
+	@Field(() => ProductFlagStatus, { nullable: true })
+	productFlagStatus?: ProductFlagStatus;
+
+	/** D-55: the ids of the rules that matched, for the admin's review */
+	@Field(() => [String], { nullable: true })
+	productFlagReasons?: string[];
+
+	@Field(() => Date, { nullable: true })
+	productFlaggedAt?: Date;
 
 	@Field(() => Date)
 	createdAt!: Date;

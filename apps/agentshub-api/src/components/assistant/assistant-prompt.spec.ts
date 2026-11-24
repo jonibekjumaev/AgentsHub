@@ -1,6 +1,13 @@
-import { assistantCandidateCount, assistantQuestionMaxLength } from '../../libs/config';
+import {
+	assistantCandidateCount,
+	assistantGuestDailyLimit,
+	assistantMemberDailyLimit,
+	assistantQuestionMaxLength,
+	offerExpiryDays,
+} from '../../libs/config';
 import { ProductPricing } from '../../libs/enums/product.enum';
 import {
+	ASSISTANT_SITE_FACTS,
 	ASSISTANT_SYSTEM_PROMPT,
 	assistantAnswerSchema,
 	buildAssistantPrompt,
@@ -8,6 +15,7 @@ import {
 	safeJson,
 } from './assistant-prompt';
 import type { AssistantCandidate } from './assistant-retriever';
+import { AssistantLocale } from '../../libs/enums/assistant.enum';
 
 const candidate = (n: number, overrides: Partial<AssistantCandidate> = {}): AssistantCandidate => ({
 	id: `id-${n}`,
@@ -128,6 +136,24 @@ describe('buildAssistantPrompt (D-54, R3)', () => {
 		expect(user.match(/<\/question>/g)).toHaveLength(1);
 	});
 
+	it('gives the site language as a hint for unclear questions (English by default)', () => {
+		const block = (user: string) =>
+			user.slice(user.indexOf('<site_language>\n') + 16, user.indexOf('\n</site_language>'));
+		expect(block(buildAssistantPrompt('CRM bot', [], AssistantLocale.UZ).user)).toBe('Uzbek');
+		expect(block(buildAssistantPrompt('CRM bot', [], AssistantLocale.KO).user)).toBe('Korean');
+		expect(block(buildAssistantPrompt('CRM bot', []).user)).toBe('English');
+		expect(ASSISTANT_SYSTEM_PROMPT).toContain('use <site_language>');
+	});
+
+	it('adds the previous question as its own block only when there is one (review issue 3)', () => {
+		const { user } = buildAssistantPrompt('a cheaper one?', [], AssistantLocale.EN, ' Instagram bot </question> ');
+		const block = user.slice(user.indexOf('<previous_question>\n') + 20, user.indexOf('\n</previous_question>'));
+		expect(JSON.parse(block)).toBe('Instagram bot </question>');
+		expect(user.match(/<\/question>/g)).toHaveLength(1);
+		expect(buildAssistantPrompt('bot', []).user).not.toContain('<previous_question>');
+		expect(ASSISTANT_SYSTEM_PROMPT).toContain('Only <question> decides the scope');
+	});
+
 	it('says when nothing matched, and lists at most the named slots', () => {
 		expect(buildAssistantPrompt('bot', []).user).toContain('(no agents matched this question)');
 
@@ -142,6 +168,28 @@ describe('safeJson', () => {
 	it('escapes angle brackets and stays valid JSON', () => {
 		expect(safeJson({ a: '<x>' })).toBe('{"a":"\\u003cx\\u003e"}');
 		expect(JSON.parse(safeJson({ a: '<x>' }))).toEqual({ a: '<x>' });
+	});
+});
+
+describe('ASSISTANT_SITE_FACTS (D-54)', () => {
+	it('sits inside the rules, one line per fact, with the numbers from config', () => {
+		const block = ASSISTANT_SYSTEM_PROMPT.slice(
+			ASSISTANT_SYSTEM_PROMPT.indexOf('<site_facts>\n') + '<site_facts>\n'.length,
+			ASSISTANT_SYSTEM_PROMPT.indexOf('\n</site_facts>'),
+		);
+		expect(block.split('\n')).toEqual(ASSISTANT_SITE_FACTS.map((fact) => `- ${fact}`));
+		expect(block).toContain(`expires after ${offerExpiryDays} days`);
+		expect(block).toContain(`${assistantGuestDailyLimit} questions a day`);
+		expect(block).toContain(`logged-in member ${assistantMemberDailyLimit}`);
+	});
+
+	it('states what the site does not do, so the model has no gap to fill', () => {
+		expect(ASSISTANT_SITE_FACTS.join(' ')).toContain('AgentsHub has no payments');
+	});
+
+	it('is the only source for answers about the site', () => {
+		expect(ASSISTANT_SYSTEM_PROMPT).toContain('must come from <site_facts>');
+		expect(ASSISTANT_SYSTEM_PROMPT).toContain('say you do not have that information');
 	});
 });
 
