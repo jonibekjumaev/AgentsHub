@@ -514,3 +514,15 @@ export const lookupVisit = {
 		as: 'visitedProduct.memberData',
 	},
 };
+
+/** ---------------------------- AI WRITING HELP (D-58) ---------------------------- */
+
+/** Drafts a day per member (brief or agent listing together); also counted in assistantDailyCallCap with the assistant. */
+export const aiWritingDailyLimit = 20;
+/** The member's own words for a draft: enough to describe a need or an agent, short enough to stay a prompt. */
+export const aiWritingIdeaMinLength = 10;
+export const aiWritingIdeaMaxLength = 1_500;
+/** Output budget: a 3,000-character text is ~1,000 tokens in English, more in Uzbek and Korean. */
+export const aiWritingMaxTokens = 3_000;
+/** Tags a draft suggests at most (the form allows productTagsMaxCount). */
+export const aiWritingMaxTags = 8;

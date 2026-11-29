@@ -4,6 +4,8 @@ import AssistantUsageSchema from '../../schemas/AssistantUsage.model';
 import ProductSchema from '../../schemas/Product.model';
 import { AuthModule } from '../auth/auth.module';
 import { EmbeddingModule } from '../embedding/embedding.module';
+import { AiWritingResolver } from './ai-writing.resolver';
+import { AiWritingService } from './ai-writing.service';
 import { AssistantRetriever } from './assistant-retriever';
 import { AssistantSpeechController } from './assistant-speech.controller';
 import { AssistantSpeechService } from './assistant-speech.service';
@@ -25,7 +27,8 @@ export const ttsProvider = { provide: TextToSpeechProvider, useFactory: () => tt
 
 /**
  * D-54: the AI assistant (RAG): retrieval (R1) → prompt (R3) → model (R2) → answer check (R4), with the daily limits
- * and the cache (R5), behind one mutation, askAssistant. D-56: the same, spoken (askAssistantByVoice).
+ * and the cache (R5), behind one mutation, askAssistant. D-56: the same, spoken (askAssistantByVoice). D-58: drafts for
+ * the brief and agent forms (draftBriefWithAi, draftAgentWithAi) with the same LLM and counters.
  */
 @Module({
 	imports: [
@@ -39,6 +42,8 @@ export const ttsProvider = { provide: TextToSpeechProvider, useFactory: () => tt
 	providers: [
 		AssistantResolver,
 		AssistantService,
+		AiWritingResolver,
+		AiWritingService,
 		AssistantVoiceService,
 		AssistantSpeechService,
 		AssistantRetriever,

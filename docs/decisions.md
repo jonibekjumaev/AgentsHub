@@ -1351,3 +1351,19 @@
   - Free-tier rate limits are per Google Cloud project and low; the assistant's own daily limits still apply in front of them.
   - The structured-output request shape follows Google's docs of Nov 2026 and is covered by specs with a fake HTTP client; the first real call (the eval) confirms it against the live API.
 
+## D-58 — "Write with AI" on the brief and agent forms
+
+**Status:** Accepted
+
+- **Context:** The assistant (D-54) is hidden on the dashboard, so a business owner writing a brief and a creator writing an agent listing get no AI help where writing is hardest. The assistant's job (find agents in the catalog) is not this job (turn a member's own words into a form).
+- **Options:** A. show the floating assistant on the form pages and let it fill the form from a chat; B. a "Write with AI" button inside each form that returns a draft in the form's shape.
+- **Decision:** B.
+  1. `draftBriefWithAi` (USER members) and `draftAgentWithAi` (CREATOR members): the member's notes (10–1,500 characters) and, to improve it, what the form already holds → a draft: brief title, category, content; or agent title, category, description, tags. Images, pricing, budget, deadline and the demo link stay the member's.
+  2. Same `LlmProvider` (D-57), structured output with the category enum, its own prompts (version `AI_WRITING_PROMPT_VERSION`). The notes are data in tags (`safeJson`); the prompt forbids inventing facts, contacts and markdown.
+  3. Checks before anything reaches the form: the shape; the form's lengths (a draft too short is not offered); contacts and links removed line by line; tags normalized as the form saves them (at most 8); an agent draft that looks like a prompt injection (D-55) is not offered, since listings are what the assistant reads.
+  4. Statuses: `DRAFTED`, `UNCLEAR` (the notes do not describe a need or an agent), `LIMIT_REACHED` (20 drafts a day per member), `UNAVAILABLE` (no key, the site's LLM cap shared with the assistant, a failure, an unusable draft). `aiWritingEnabled` tells the forms whether to show the button.
+  5. Nothing is saved and nothing is submitted: the member reviews the draft, applies it to the form, edits, and submits through the usual validation.
+  6. The floating assistant stays hidden on the dashboard: two AI surfaces beside a form would compete.
+- **Reason:** The draft lands where it is needed in the shape the form takes, in one click; the cost is bounded by the member's and the site's counters.
+- **Consequence:** Each draft is one LLM call counted in `assistantDailyCallCap`. Matching agents shown under a brief draft (RAG) was considered and left out for now.
+

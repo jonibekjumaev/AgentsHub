@@ -1898,4 +1898,56 @@ describe('AgentsHub API (e2e smoke)', () => {
 			});
 		});
 	});
+
+	describe('AI writing help (D-58)', () => {
+		const DRAFT_BRIEF = `mutation ($input: AiBriefDraftInput!) {
+			draftBriefWithAi(input: $input) { status remainingToday draft { briefTitle briefCategory briefContent } }
+		}`;
+		const DRAFT_AGENT = `mutation ($input: AiAgentDraftInput!) {
+			draftAgentWithAi(input: $input) { status remainingToday draft { productTitle productTags } }
+		}`;
+		let writerToken = '';
+		let makerToken = '';
+
+		beforeAll(async () => {
+			writerToken = (await signup('e2e_writer', 'USER', '+998900000071')).data!.signup.accessToken;
+			makerToken = (await signup('e2e_wmaker', 'CREATOR', '+998900000072')).data!.signup.accessToken;
+		});
+
+		it('is off without an LLM key: the forms hide the button, a draft is UNAVAILABLE', async () => {
+			const enabled = await gql<{ aiWritingEnabled: boolean }>(app, `query { aiWritingEnabled }`);
+			expect(enabled.data!.aiWritingEnabled).toBe(false);
+
+			const brief = await gql<{ draftBriefWithAi: unknown }>(
+				app,
+				DRAFT_BRIEF,
+				{ input: { notes: 'Our cafe needs an Instagram order bot' } },
+				writerToken,
+			);
+			expect(brief.errors).toBeUndefined();
+			expect(brief.data!.draftBriefWithAi).toEqual({ status: 'UNAVAILABLE', remainingToday: 0, draft: null });
+
+			const agent = await gql<{ draftAgentWithAi: unknown }>(
+				app,
+				DRAFT_AGENT,
+				{ input: { notes: 'My bot takes Instagram orders for cafes' } },
+				makerToken,
+			);
+			expect(agent.data!.draftAgentWithAi).toEqual({ status: 'UNAVAILABLE', remainingToday: 0, draft: null });
+		});
+
+		it('drafts a brief only for USER members and a listing only for CREATOR members; guests get neither', async () => {
+			const notes = { input: { notes: 'Our cafe needs an Instagram order bot' } };
+			expect(onlyError(await gql(app, DRAFT_BRIEF, notes, makerToken)).code).toBe('FORBIDDEN');
+			expect(onlyError(await gql(app, DRAFT_AGENT, notes, writerToken)).code).toBe('FORBIDDEN');
+			expect(onlyError(await gql(app, DRAFT_BRIEF, notes)).code).toBe('UNAUTHENTICATED');
+		});
+
+		it('refuses notes that are too short or too long', async () => {
+			expect(onlyError(await gql(app, DRAFT_BRIEF, { input: { notes: 'bot' } }, writerToken)).code).toBe('BAD_REQUEST');
+			expect(onlyError(await gql(app, DRAFT_AGENT, { input: { notes: 'x'.repeat(1501) } }, makerToken)).code).toBe(
+				'BAD_REQUEST',
+			);
+		});
+	});
 });

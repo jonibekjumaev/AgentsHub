@@ -34,3 +34,17 @@ export enum VoiceStatus {
 }
 
 registerEnumType(VoiceStatus, { name: 'VoiceStatus' });
+
+/** D-58: what came of a request for a draft. Only DRAFTED carries one. */
+export enum AiWritingStatus {
+	/** A draft for the form, already checked (lengths, category, no contacts). */
+	DRAFTED = 'DRAFTED',
+	/** The text does not describe a need for an agent (or an agent): the client asks for more detail. */
+	UNCLEAR = 'UNCLEAR',
+	/** The member's drafts for today are used up. */
+	LIMIT_REACHED = 'LIMIT_REACHED',
+	/** No LLM key, the site's daily cap, or the model failed: the member writes the form themselves. */
+	UNAVAILABLE = 'UNAVAILABLE',
+}
+
+registerEnumType(AiWritingStatus, { name: 'AiWritingStatus' });

@@ -993,6 +993,27 @@ mutation ($audio: Upload!, $input: AssistantVoiceInput!) {
 - **Spoken answers:** when `speechUrl` is not null, play `API_ORIGIN + speechUrl` in an `<audio>` element at once (it is an MP3 that starts playing while it downloads; the link works for 10 minutes). Show the text answer and cards immediately, do not wait for the audio. `speechUrl` comes with HEARD (the answer) and with EMPTY ("didn't catch that"). A link that fails (404 expired, 429 used up, 503) just means no sound: keep the text.
 - **Like a phone call:** when the audio ends, open the microphone again; stop a recording on silence or after 30 seconds. Let the visitor end the call at any time; stop playback as soon as they start talking.
 
+### 3.11d "Write with AI" on the forms (D-58)
+
+Show the button on the brief form (USER) and the agent form (CREATOR) only when:
+
+```graphql
+query { aiWritingEnabled }
+```
+
+```graphql
+mutation ($input: AiBriefDraftInput!) {      # USER only
+  draftBriefWithAi(input: $input) { status remainingToday draft { briefTitle briefCategory briefContent } }
+}
+mutation ($input: AiAgentDraftInput!) {      # CREATOR only
+  draftAgentWithAi(input: $input) { status remainingToday draft { productTitle productCategory productDesc productTags } }
+}
+```
+
+- Input: `notes` (10–1,500 characters, the member's own words), optionally what the form holds (`currentTitle`, `currentContent` / `currentDesc`, `currentTags`) to improve it, and `locale`.
+- `DRAFTED`: show the draft for review; "Use this draft" fills the fields (never submits). `UNCLEAR`: ask for more detail about the need or the agent. `LIMIT_REACHED`: 20 drafts a day are used up. `UNAVAILABLE`: write the form by hand.
+- Errors: notes too short or long → `BAD_REQUEST`; the wrong member type → `FORBIDDEN`; a guest → `UNAUTHENTICATED`.
+
 ### 3.12 Admin pages
 
 All `*ByAdmin` operations need an `ADMIN` token; others get `FORBIDDEN` `"Allowed only for members with specific roles!"`.
