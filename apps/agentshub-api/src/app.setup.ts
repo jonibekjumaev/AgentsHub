@@ -1,4 +1,6 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { graphqlUploadExpress } from 'graphql-upload';
+import { uploadMaxFileSize, uploadMaxFiles } from './libs/config';
 import { LoggingInterceptor } from './libs/interceptor/logging.interceptor';
 
 /**
@@ -8,5 +10,14 @@ import { LoggingInterceptor } from './libs/interceptor/logging.interceptor';
 export function configureApp(app: INestApplication): INestApplication {
 	app.useGlobalPipes(new ValidationPipe());
 	app.useGlobalInterceptors(new LoggingInterceptor());
+	return app;
+}
+
+/**
+ * Multipart GraphQL requests (image uploads, D-56 voice recordings), shared by main.ts and the e2e tests so a file
+ * upload is tested through the same middleware it meets in production.
+ */
+export function useUploads(app: INestApplication): INestApplication {
+	app.use(graphqlUploadExpress({ maxFileSize: uploadMaxFileSize, maxFiles: uploadMaxFiles }));
 	return app;
 }

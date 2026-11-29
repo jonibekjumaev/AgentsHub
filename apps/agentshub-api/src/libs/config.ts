@@ -159,6 +159,11 @@ export const assistantSummaryLength = 500;
 export const assistantTagLimit = 8;
 /** The model when ASSISTANT_MODEL is not set (D-54). */
 export const defaultAssistantModel = 'claude-haiku-5-5';
+/**
+ * The Gemini model when ASSISTANT_MODEL is not set (D-57): Flash-Lite is on the free tier and the fastest of the
+ * Gemini 3 line; the assistant's job (pick from 8 candidates, write 1–3 sentences) does not need more.
+ */
+export const defaultGeminiModel = 'gemini-3.5-flash-lite';
 /** One LLM call may take this long (the SDK retries once inside it); past it the visitor gets plain search results. */
 export const llmTimeoutMs = 20_000;
 /** Retries of a failed LLM call (rate limit, overload, network); each attempt waits within llmTimeoutMs. */
@@ -187,6 +192,54 @@ export const assistantAnswerMaxLength = 400;
 export const assistantReasonMaxLength = 200;
 export const assistantBriefTitleMaxLength = 80;
 export const assistantBriefContentMaxLength = 1_000;
+
+/** ---------------------------- VOICE QUESTIONS (D-56) ---------------------------- */
+
+/** The speech-to-text model when SPEECH_MODEL is not set (ElevenLabs Scribe, $0.20 per audio hour in Nov 2026). */
+export const defaultSpeechModel = 'scribe_v3';
+/** One transcription may take this long; past it the visitor is told to type instead. */
+export const speechTimeoutMs = 15_000;
+/**
+ * The largest recording accepted. The client stops at voiceMaxSeconds; 30 s of Opus (Chrome, Firefox) is ~100-200 KB
+ * and of AAC (Safari) ~250-500 KB, so 1 MB leaves room without letting anyone send a long file.
+ */
+export const voiceMaxBytes = 1024 * 1024;
+/** The client stops a recording after this long (the server only sees bytes, so voiceMaxBytes is its own check). */
+export const voiceMaxSeconds = 30;
+/** Recordings a day (D-56), on top of the question allowance: a guest per IP, a member per account, the whole site. */
+export const voiceGuestDailyLimit = 5;
+export const voiceMemberDailyLimit = 30;
+export const voiceDailyCallCap = 300;
+/**
+ * Audio types the browsers' MediaRecorder writes (Chrome webm, Safari mp4, Firefox ogg) and common files; the
+ * parameters after ';' (codecs=opus) are dropped before the check.
+ */
+export const voiceMimeTypes = [
+	'audio/webm',
+	'audio/mp4',
+	'audio/ogg',
+	'audio/mpeg',
+	'audio/wav',
+	'audio/x-wav',
+	'audio/x-m4a',
+];
+
+/** ---------------------------- SPOKEN ANSWERS (D-56) ---------------------------- */
+
+/** The text-to-speech model when TTS_MODEL is not set: Eleven v4 speaks Uzbek ($0.08 per 1,000 characters, Nov 2026). */
+export const defaultTtsModel = 'eleven_v4';
+/** The voice when ELEVENLABS_VOICE_ID is not set (the API reference's example voice); pick one in the Voice Library. */
+export const defaultTtsVoiceId = 'JBFqnCBsd6RMkjVDRZzb';
+/** MP3 plays while it downloads in every browser's <audio>. */
+export const ttsOutputFormat = 'mp3_44100_128';
+/** Characters spoken a day for the whole site: 20,000 × $0.08 / 1,000 = at most $1.60 a day (~$48 a month). */
+export const ttsDailyCharCap = 20_000;
+/** A speech link works this long after the answer (the client plays it at once). */
+export const speechLinkTtlMs = 10 * 60 * 1000;
+/** Spoken answers kept in memory: a repeated text (the fixed lines, a replay) is not paid for again. */
+export const ttsCacheEntries = 100;
+/** Generating one answer's audio may take this long. */
+export const ttsTimeoutMs = 30_000;
 export const productVectorIndex = 'product_embedding';
 export const briefVectorIndex = 'brief_embedding';
 

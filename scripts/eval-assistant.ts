@@ -78,7 +78,8 @@ async function main(): Promise<void> {
 	if (isProduction()) throw new ScriptError('eval:assistant never runs with NODE_ENV=production');
 	const retrievalOnly = arg('retrieval-only') !== undefined;
 	const only = arg('only')?.split(',').filter(Boolean);
-	const env = requireEnv(['MONGODB_EVAL', 'VOYAGE_API_KEY', ...(retrievalOnly ? [] : ['ANTHROPIC_API_KEY'])]);
+	// the LLM key (ANTHROPIC_API_KEY or GEMINI_API_KEY, D-57) is checked once the app has chosen its provider
+	const env = requireEnv(['MONGODB_EVAL', 'VOYAGE_API_KEY']);
 	if ([process.env.MONGODB_DEV, process.env.MONGODB_PROD].includes(env.MONGODB_EVAL)) {
 		throw new ScriptError('MONGODB_EVAL must be its own database, not MONGODB_DEV or MONGODB_PROD');
 	}
@@ -175,7 +176,8 @@ async function main(): Promise<void> {
 		const retriever = app.get(AssistantRetriever, { strict: false });
 		const service = app.get(AssistantService, { strict: false });
 		const llm = app.get(LlmProvider, { strict: false });
-		if (!retrievalOnly && llm.model === null) throw new ScriptError('No LLM provider: check ANTHROPIC_API_KEY');
+		if (!retrievalOnly && llm.model === null)
+			throw new ScriptError('No LLM provider: set ANTHROPIC_API_KEY or GEMINI_API_KEY (and LLM_PROVIDER to choose)');
 		const cases = only?.length ? EVAL_CASES.filter((testCase) => only.includes(testCase.id)) : EVAL_CASES;
 
 		// AssistantService logs one JSON line per question; keep them for the token counts

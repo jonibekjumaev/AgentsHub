@@ -5,7 +5,7 @@ import { Test } from '@nestjs/testing';
 import { Connection } from 'mongoose';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
-import { configureApp } from '../../src/app.setup';
+import { configureApp, useUploads } from '../../src/app.setup';
 
 /**
  * The API as main.ts builds it: AppModule with the shared configureApp() pipeline (ValidationPipe, LoggingInterceptor)
@@ -14,7 +14,7 @@ import { configureApp } from '../../src/app.setup';
  */
 export const createE2eApp = async (): Promise<{ app: INestApplication; connection: Connection }> => {
 	const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-	const app = configureApp(moduleRef.createNestApplication());
+	const app = useUploads(configureApp(moduleRef.createNestApplication()));
 	app.useWebSocketAdapter(new WsAdapter(app));
 	await app.init();
 
@@ -49,4 +49,27 @@ export const onlyError = (response: GqlResponse): { code?: string; message: stri
 	expect(response.errors).toHaveLength(1);
 	const [error] = response.errors!;
 	return { code: error.extensions?.code, message: error.message };
+};
+
+/**
+ * POSTs one GraphQL operation with one file, as the client's upload link does (GraphQL multipart request spec): the
+ * operation, a map from the file part to its variable, the file. `apollo-require-preflight` is the header Apollo's
+ * CSRF protection asks of multipart requests.
+ */
+export const gqlUpload = async <T = Record<string, unknown>>(
+	app: INestApplication,
+	query: string,
+	variables: Record<string, unknown>,
+	file: { variable: string; content: Buffer; filename: string; contentType: string },
+	token?: string,
+): Promise<GqlResponse<T>> => {
+	const headers: Record<string, string> = { 'apollo-require-preflight': 'true' };
+	if (token) headers.Authorization = `Bearer ${token}`;
+	const response = await request(app.getHttpServer())
+		.post('/graphql')
+		.set(headers)
+		.field('operations', JSON.stringify({ query, variables: { ...variables, [file.variable]: null } }))
+		.field('map', JSON.stringify({ 0: [`variables.${file.variable}`] }))
+		.attach('0', file.content, { filename: file.filename, contentType: file.contentType });
+	return response.body as GqlResponse<T>;
 };

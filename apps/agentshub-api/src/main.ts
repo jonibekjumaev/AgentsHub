@@ -1,12 +1,10 @@
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
-import { configureApp } from './app.setup';
-import { graphqlUploadExpress } from 'graphql-upload';
+import { configureApp, useUploads } from './app.setup';
 import * as express from 'express';
 import { WsAdapter } from '@nestjs/platform-ws';
 import { registerProcessHandlers } from './libs/process-handlers';
-import { uploadMaxFileSize, uploadMaxFiles } from './libs/config';
 
 async function bootstrap() {
 	// before anything async: an orphaned rejection is logged instead of exiting the API (B22)
@@ -19,7 +17,7 @@ async function bootstrap() {
 	configureApp(app);
 	app.enableCors({ origin: true, credentials: true });
 
-	app.use(graphqlUploadExpress({ maxFileSize: uploadMaxFileSize, maxFiles: uploadMaxFiles }));
+	useUploads(app);
 	app.use('/uploads', express.static('./uploads'));
 
 	console.log('localhost:', process.env.PORT_API);

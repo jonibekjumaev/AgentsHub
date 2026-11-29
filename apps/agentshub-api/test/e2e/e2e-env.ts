@@ -28,3 +28,7 @@ process.env.SECRET_TOKEN = 'e2e-throwaway-secret'; // only this test run knows i
 process.env.VOYAGE_API_KEY = '';
 // D-54: no LLM either: the assistant answers with search results, nothing is sent to Anthropic
 process.env.ANTHROPIC_API_KEY = '';
+process.env.GEMINI_API_KEY = '';
+process.env.LLM_PROVIDER = '';
+// D-56: no speech-to-text: voice questions are off, nothing is sent to ElevenLabs
+process.env.ELEVENLABS_API_KEY = '';

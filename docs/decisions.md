@@ -1305,3 +1305,49 @@
   - Patterns miss paraphrased or other-language attacks; the D-54 code-side checks still hold for those. R8's evaluation includes an injected agent to measure what gets through.
   - No notification to the creator yet; an admin decides what to tell them.
 
+## D-56 — Voice questions to the AI assistant
+
+**Status:** Accepted
+
+- **Context:** The assistant (D-54) is typed. Visitors should be able to talk to it like to a person: say the question, get the answer, no extra step. The Claude API takes text, images and documents, not audio, so speech has to become text first.
+- **Options:**
+  - **A. The browser's Web Speech API:** free, no server work. Not in Firefox; Chrome sends the audio to Google; Uzbek quality unknown and out of our control.
+  - **B. A speech-to-text API behind our backend:** every browser the same, the quality and the cost under our control; a new key, a new cost and a new endpoint to protect.
+  - Within B: transcribe, show the text and wait for Send; or transcribe and ask at once.
+- **Decision:** B with ElevenLabs Scribe (`scribe_v3`, $0.20 per audio hour in Nov 2026, Uzbek supported), transcribed and asked at once.
+  1. One mutation `askAssistantByVoice(audio: Upload!, input: { previousQuestion, locale })`: the recording is transcribed and the words go to `AssistantService.ask` as a typed question (its allowance, cache and limits). The answer carries `transcript`, which the client shows as the visitor's message. No Send step: talking should feel like a conversation.
+  2. The upload goes through the existing `graphql-upload` (no second upload path). The recording is read into memory, sent and dropped; nothing is written to disk. Types: webm, mp4, ogg, mp3, wav (what MediaRecorder writes in Chrome, Safari and Firefox); at most 1 MB (the client stops at 30 s).
+  3. Limits per day (UTC), on top of the question allowance: a guest 5 recordings per IP, a member 30, the whole site 300. A visitor with no questions left gets `LIMIT_REACHED` before the transcription is paid for.
+  4. Language hint: `uz` on the Uzbek site, `ko` on the Korean one; the English site lets the model detect the language (visitors there speak anything).
+  5. `SpeechToTextProvider` like `LlmProvider` (D-54): ElevenLabs over plain `fetch` (one multipart POST, no SDK), a disabled provider without `ELEVENLABS_API_KEY`, fakes in specs. `assistantVoiceEnabled` tells the client whether to show the microphone.
+  6. Statuses: `HEARD` (with the answer), `EMPTY` (no words), `LIMIT_REACHED` (`loginRequired` for a guest), `UNAVAILABLE` (no key, the site's cap, a failed transcription: the client asks to type). One log line per recording; never the words.
+- **Reason:** Voice is the feature people notice, so it must work in every browser and in Uzbek; the cost is small and capped (300 × 30 s a day is at most ~$15 a month). Asking at once matches how a person talks; the transcript in the answer still shows what was understood.
+- **Consequence:**
+  - New env: `ELEVENLABS_API_KEY`, optional `SPEECH_MODEL`. ElevenLabs needs a paid balance: the free tier requires attribution and is not for commercial use.
+  - Privacy: ElevenLabs keeps request logs unless zero retention is on, which only enterprise accounts have; the site's privacy text should say recordings are processed by a third party.
+  - A misheard question is answered as heard; the visitor sees the transcript and can ask again by typing.
+  - `useUploads()` (`app.setup.ts`) now installs the upload middleware in `main.ts` and in the e2e app, so multipart requests are tested end to end.
+  - The client: a microphone in the assistant (shown only when `assistantVoiceEnabled`), MediaRecorder with a 30 s stop, and a bottom "Ask AI" pill (planned separately).
+- **Addendum — spoken answers (accepted the same week):** the assistant answers out loud too, like a phone call.
+  1. Model: Eleven v4 (`eleven_v4`, $0.08 per 1,000 characters). Of ElevenLabs' models only v3 and v4 speak Uzbek; the cheaper Flash does not. `TTS_MODEL` and `ELEVENLABS_VOICE_ID` change the model and the voice; the key is the same.
+  2. Delivery: `askAssistantByVoice` returns `speechUrl`, a GET link (`/assistant/speech?t=…`) the client sets as an `<audio>` source. The API streams ElevenLabs' MP3 through as it is generated, so the answer starts playing before it is fully synthesized; the text answer is never held back for the audio.
+  3. The link is a stateless token: the text, its language and an expiry (10 minutes), signed with HMAC-SHA256 under `SECRET_TOKEN` (with its own purpose suffix). The endpoint voices only texts the server wrote: it cannot be used to make the site speak anything else.
+  4. What is said: the model's answer in the language that was heard (Scribe's ISO-639-3 code mapped to ISO-639-1); a fixed line in the site's language when there is no model text (search results only, the question limit, "didn't catch that").
+  5. Cost: at most 20,000 characters a day for the whole site (~$1.60 a day, ~$48 a month at worst), counted when a link is played (`consumeAmount` on `tts:site`, atomic like the other counters). With the day's characters gone, no link is issued and the answer stays text. Spoken texts are kept in memory (LRU, 100 entries), so fixed lines and replays are not paid for again.
+  6. Statuses before the first byte: forged or expired link → 404, voice off or the API refusing → 503, characters gone → 429. A stream that breaks mid-way is cut.
+  - Latency is the sum of the three steps (speech to text, the model, the first audio): about 4–8 seconds. Streaming the model's text into the voice would shorten it; not now.
+
+## D-57 — Gemini as a second LLM for the assistant
+
+**Status:** Accepted
+
+- **Context:** The assistant (D-54) runs on Claude Haiku 5.5, which needs a paid Anthropic key. To develop and evaluate it before buying one, the Gemini API's free tier is available (Flash and Flash-Lite models, no billing account). D-54 put the model behind `LlmProvider` for exactly this.
+- **Decision:**
+  1. `GeminiLlmProvider` implements the same contract as `ClaudeLlmProvider`: one `generateContent` POST over plain `fetch` (no SDK), structured output with the same JSON Schema (`generationConfig.responseFormat`), the effort as Gemini 3's `thinkingLevel`, the same timeout and one retry on 429/5xx/network. Failures map to the same reasons: blocked prompt or a safety stop → `refusal`, `MAX_TOKENS` → `truncated`, no or unparsable text → `invalid_json`, anything else → `error`; the assistant then answers with search results, as before.
+  2. Choice in the environment: `LLM_PROVIDER=claude | gemini`; without it the first key found (`ANTHROPIC_API_KEY`, then `GEMINI_API_KEY`). `ASSISTANT_MODEL` overrides the chosen provider's default (`claude-haiku-5-5` / `gemini-3.5-flash-lite`). The prompt, the output checks (R4), limits, cache and eval do not change.
+- **Reason:** A free way to tune the prompt and run the eval now, and a provider switch in one line later; no code depends on the vendor.
+- **Consequence:**
+  - On the free tier Google uses prompts and answers to improve its products, and human reviewers may read them; visitors' questions would go there too. For the public site use a paid key (Gemini paid tier or Claude).
+  - Free-tier rate limits are per Google Cloud project and low; the assistant's own daily limits still apply in front of them.
+  - The structured-output request shape follows Google's docs of Nov 2026 and is covered by specs with a fake HTTP client; the first real call (the eval) confirms it against the live API.
+

@@ -5,18 +5,27 @@ import ProductSchema from '../../schemas/Product.model';
 import { AuthModule } from '../auth/auth.module';
 import { EmbeddingModule } from '../embedding/embedding.module';
 import { AssistantRetriever } from './assistant-retriever';
+import { AssistantSpeechController } from './assistant-speech.controller';
+import { AssistantSpeechService } from './assistant-speech.service';
 import { AssistantUsageService } from './assistant-usage.service';
+import { AssistantVoiceService } from './assistant-voice.service';
 import { AssistantResolver } from './assistant.resolver';
 import { AssistantService } from './assistant.service';
-import { llmProviderFromEnv } from './claude.provider';
+import { llmProviderFromEnv } from './llm-provider.from-env';
+import { speechProviderFromEnv, ttsProviderFromEnv } from './elevenlabs.provider';
 import { LlmProvider } from './llm.provider';
+import { SpeechToTextProvider, TextToSpeechProvider } from './speech.provider';
 
 /** D-54: the LLM from the environment, read once when the app starts. */
 export const llmProvider = { provide: LlmProvider, useFactory: () => llmProviderFromEnv() };
+/** D-56: the speech-to-text model from the environment, read once when the app starts. */
+export const speechProvider = { provide: SpeechToTextProvider, useFactory: () => speechProviderFromEnv() };
+/** D-56: the voice that reads answers aloud, from the same environment. */
+export const ttsProvider = { provide: TextToSpeechProvider, useFactory: () => ttsProviderFromEnv() };
 
 /**
  * D-54: the AI assistant (RAG): retrieval (R1) → prompt (R3) → model (R2) → answer check (R4), with the daily limits
- * and the cache (R5), behind one mutation, askAssistant.
+ * and the cache (R5), behind one mutation, askAssistant. D-56: the same, spoken (askAssistantByVoice).
  */
 @Module({
 	imports: [
@@ -27,6 +36,17 @@ export const llmProvider = { provide: LlmProvider, useFactory: () => llmProvider
 		AuthModule,
 		EmbeddingModule,
 	],
-	providers: [AssistantResolver, AssistantService, AssistantRetriever, AssistantUsageService, llmProvider],
+	providers: [
+		AssistantResolver,
+		AssistantService,
+		AssistantVoiceService,
+		AssistantSpeechService,
+		AssistantRetriever,
+		AssistantUsageService,
+		llmProvider,
+		speechProvider,
+		ttsProvider,
+	],
+	controllers: [AssistantSpeechController],
 })
 export class AssistantModule {}

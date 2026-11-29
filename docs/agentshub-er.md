@@ -358,8 +358,8 @@ Daily counters of the AI assistant's limits. One document per UTC day and key.
 
 | Field | Type | NN | Key | Notes |
 |---|---|---|---|---|
-| _id | string | NN | PK | `<YYYY-MM-DD>\|<key>`; key `guest:<ip>`, `member:<id>` or `site` (LLM calls of the whole site) |
-| count | number | NN | | questions (or LLM calls) used that day |
+| _id | string | NN | PK | `<YYYY-MM-DD>\|<key>`; key `guest:<ip>`, `member:<id>` or `site` (LLM calls of the whole site); D-56 recordings: `voice:guest:<ip>`, `voice:member:<id>`, `voice:site`; spoken characters: `tts:site` |
+| count | number | NN | | questions, LLM calls, recordings or spoken characters used that day |
 | expiresAt | date | NN | | the day after next, 00:00 UTC |
 
 Indexes: TTL `{ expiresAt: 1 }` (expireAfterSeconds 0). A counter goes up with one `findOneAndUpdate` filtered on `count < limit` with upsert: at the limit the insert of the same `_id` is refused (E11000), which reads as "used up".

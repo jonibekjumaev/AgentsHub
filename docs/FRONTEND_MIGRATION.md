@@ -960,6 +960,39 @@ mutation ($input: AssistantInput!) {
 - `outOfScope: true`: show `answer` only (it invites the visitor to describe a business problem).
 - Render every text as plain text. Links, emails and phone numbers are already removed on the server.
 
+### 3.11c Voice questions (D-56)
+
+Show the microphone only when the API says voice is on (no speech key → `false`):
+
+```graphql
+query { assistantVoiceEnabled }
+```
+
+Record with `MediaRecorder` (Chrome writes `audio/webm`, Safari `audio/mp4`, Firefox `audio/ogg`), stop at 30 seconds, and send the file through the upload link (the same multipart request as `imageUploader`, with the `apollo-require-preflight` header). There is no Send step: the question is asked as soon as the recording stops.
+
+```graphql
+mutation ($audio: Upload!, $input: AssistantVoiceInput!) {
+  askAssistantByVoice(audio: $audio, input: $input) {
+    status               # HEARD | EMPTY | LIMIT_REACHED | UNAVAILABLE
+    transcript           # what was heard; show it as the visitor's message ("" unless HEARD)
+    answer { ...the same fields as askAssistant }   # null unless HEARD
+    loginRequired        # LIMIT_REACHED for a guest
+    remainingVoiceToday
+    speechUrl            # the answer read aloud; null when spoken answers are off or used up today
+  }
+}
+```
+
+- `input`: `previousQuestion` and `locale` as in `askAssistant` (the locale is also the language hint: Uzbek and Korean sites; English lets the model detect).
+- **HEARD:** show `transcript` as the visitor's bubble, then `answer` exactly as an `askAssistant` answer (it can itself be `LIMIT_REACHED` or `SEARCH_ONLY`). Use `transcript` as the next `previousQuestion`.
+- **EMPTY:** "I didn't catch that, try again".
+- **LIMIT_REACHED:** `loginRequired: true` → log in for more voice questions; otherwise "Voice questions are used up for today, you can still type". Typing keeps working.
+- **UNAVAILABLE:** "Voice isn't available right now, please type your question".
+- Errors: a file that is not audio → `BAD_REQUEST` `"Please provide a webm, mp4, ogg, mp3 or wav recording!"`; over 1 MB → `BAD_REQUEST` `"A recording must be at most 1 MB (about 30 seconds)!"`.
+- Limits per day: a guest 5 recordings, a member 30 (each also uses one question).
+- **Spoken answers:** when `speechUrl` is not null, play `API_ORIGIN + speechUrl` in an `<audio>` element at once (it is an MP3 that starts playing while it downloads; the link works for 10 minutes). Show the text answer and cards immediately, do not wait for the audio. `speechUrl` comes with HEARD (the answer) and with EMPTY ("didn't catch that"). A link that fails (404 expired, 429 used up, 503) just means no sound: keep the text.
+- **Like a phone call:** when the audio ends, open the microphone again; stop a recording on silence or after 30 seconds. Let the visitor end the call at any time; stop playback as soon as they start talking.
+
 ### 3.12 Admin pages
 
 All `*ByAdmin` operations need an `ADMIN` token; others get `FORBIDDEN` `"Allowed only for members with specific roles!"`.

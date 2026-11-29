@@ -62,4 +62,25 @@ describe('AssistantUsageService (D-54, R5)', () => {
 		expect(usageDay(new Date('2026-11-24T21:00:00Z'))).toBe('2026-11-24');
 		expect(usageDay(new Date('2026-11-25T00:00:00Z'))).toBe('2026-11-25');
 	});
+
+	it('takes an amount at once only when it fits (D-56: spoken characters)', async () => {
+		usageModel.resolve('findOneAndUpdate', { count: 140 });
+
+		expect(await service.consumeAmount('tts:site', 40, 20_000, now)).toEqual({ allowed: true, used: 140 });
+		expect(usageModel.findOneAndUpdate).toHaveBeenCalledWith(
+			{ _id: '2026-11-24|tts:site', count: { $lte: 19_960 } },
+			{ $inc: { count: 40 }, $setOnInsert: { expiresAt: new Date('2026-11-26T00:00:00Z') } },
+			{ upsert: true, new: true },
+		);
+	});
+
+	it('refuses an amount that does not fit, and one over the whole limit without asking the database', async () => {
+		usageModel.reject('findOneAndUpdate', duplicate());
+		usageModel.reject('findOneAndUpdate', duplicate());
+		expect(await service.consumeAmount('tts:site', 40, 20_000, now)).toEqual({ allowed: false, used: 20_000 });
+
+		usageModel.findOneAndUpdate.mockClear();
+		expect(await service.consumeAmount('tts:site', 20_001, 20_000, now)).toEqual({ allowed: false, used: 20_000 });
+		expect(usageModel.findOneAndUpdate).not.toHaveBeenCalled();
+	});
 });

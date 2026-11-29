@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { Message, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources/messages';
 import { defaultAssistantModel, llmMaxRetries, llmTimeoutMs } from '../../libs/config';
-import { DisabledLlmProvider, LlmJsonRequest, LlmJsonResult, LlmProvider, LlmUnavailableError } from './llm.provider';
+import { LlmJsonRequest, LlmJsonResult, LlmProvider, LlmUnavailableError } from './llm.provider';
 
 /** The part of the SDK client this provider uses; the real client fits it, a spec passes a fake. */
 export type MessagesClient = {
@@ -75,17 +75,7 @@ const toUnavailable = (err: unknown): LlmUnavailableError => {
 	return new LlmUnavailableError('error', err instanceof Error ? err.message.slice(0, 200) : 'Unknown LLM error');
 };
 
-/**
- * D-54: the provider from the environment. ANTHROPIC_API_KEY turns the assistant's LLM on; ASSISTANT_MODEL changes the
- * model (default Claude Haiku 5.5). Without a key the assistant still answers, with plain search results.
- */
-export const llmProviderFromEnv = (env: NodeJS.ProcessEnv = process.env): LlmProvider => {
-	const apiKey = env.ANTHROPIC_API_KEY?.trim();
-	if (!apiKey) {
-		console.log('ANTHROPIC_API_KEY is not set: the assistant answers with search results only');
-		return new DisabledLlmProvider();
-	}
-	const model = env.ASSISTANT_MODEL?.trim() || defaultAssistantModel;
+/** D-54: Claude from its key and model (the model defaults to Claude Haiku 5.5). */
+export const claudeProvider = (apiKey: string, model?: string): ClaudeLlmProvider =>
 	// the SDK's own retries and timeout are passed per call, so the client keeps its defaults
-	return new ClaudeLlmProvider(new Anthropic({ apiKey }), model);
-};
+	new ClaudeLlmProvider(new Anthropic({ apiKey }), model || defaultAssistantModel);

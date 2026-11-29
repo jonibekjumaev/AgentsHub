@@ -53,6 +53,8 @@ export class DisabledLlmProvider extends LlmProvider {
 	readonly model = null;
 
 	completeJson(): Promise<LlmJsonResult> {
-		return Promise.reject(new LlmUnavailableError('disabled', 'No LLM provider configured (ANTHROPIC_API_KEY)'));
+		return Promise.reject(
+			new LlmUnavailableError('disabled', 'No LLM provider configured (ANTHROPIC_API_KEY or GEMINI_API_KEY)'),
+		);
 	}
 }

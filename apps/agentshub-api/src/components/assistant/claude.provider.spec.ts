@@ -1,7 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { Message } from '@anthropic-ai/sdk/resources/messages';
 import { defaultAssistantModel, llmMaxRetries, llmTimeoutMs } from '../../libs/config';
-import { ClaudeLlmProvider, llmProviderFromEnv, MessagesClient } from './claude.provider';
+import { ClaudeLlmProvider, MessagesClient } from './claude.provider';
+import { llmProviderFromEnv } from './llm-provider.from-env';
 import { DisabledLlmProvider, LlmJsonRequest, LlmUnavailableError } from './llm.provider';
 
 const request: LlmJsonRequest = {

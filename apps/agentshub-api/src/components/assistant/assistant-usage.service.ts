@@ -51,6 +51,32 @@ export class AssistantUsageService {
 		return { allowed: false, used: limit };
 	}
 
+	/**
+	 * Takes `amount` from today's allowance of `key` at once (D-56: spoken characters), or nothing when it does not
+	 * fit: the same atomic upsert as `consume`, filtered on `count <= limit - amount`.
+	 */
+	public async consumeAmount(key: string, amount: number, limit: number, now: Date = new Date()): Promise<UsageResult> {
+		// an insert ignores the count filter, so an amount over the whole limit must be refused here
+		if (amount > limit) return { allowed: false, used: limit };
+		const _id = `${usageDay(now)}|${key}`;
+		for (let attempt = 0; attempt < 2; attempt++) {
+			try {
+				const doc = await this.usageModel
+					.findOneAndUpdate(
+						{ _id, count: { $lte: limit - amount } },
+						{ $inc: { count: amount }, $setOnInsert: { expiresAt: expiryFor(now) } },
+						{ upsert: true, new: true },
+					)
+					.lean<{ count: number }>()
+					.exec();
+				return { allowed: true, used: doc?.count ?? amount };
+			} catch (err) {
+				if (!isDuplicateKey(err)) throw err;
+			}
+		}
+		return { allowed: false, used: limit };
+	}
+
 	/** How many `key` used today, without taking any (an answer from the cache costs nothing). */
 	public async used(key: string, now: Date = new Date()): Promise<number> {
 		const doc = await this.usageModel

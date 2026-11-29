@@ -34,6 +34,14 @@ export type AssistantViewer = { memberId: ObjectId | null; address: string };
 /** The site-wide counter of LLM calls. */
 const SITE_KEY = 'site';
 
+/** The visitor's allowance key: a member by account, a guest by address. */
+export const assistantVisitorKey = (viewer: AssistantViewer): string =>
+	viewer.memberId ? `member:${String(viewer.memberId)}` : `guest:${viewer.address}`;
+
+/** Questions a day for this visitor. */
+export const assistantQuestionLimit = (viewer: AssistantViewer): number =>
+	viewer.memberId ? assistantMemberDailyLimit : assistantGuestDailyLimit;
+
 /**
  * D-54, R5: one question, start to end.
  *
@@ -59,6 +67,11 @@ export class AssistantService {
 		private readonly usage: AssistantUsageService,
 	) {}
 
+	/** Questions `visitorKey` asked today (D-56 checks it before paying for a transcription). */
+	public async questionsUsed(visitorKey: string): Promise<number> {
+		return await this.usage.used(visitorKey);
+	}
+
 	public async ask(input: AssistantInput, viewer: AssistantViewer): Promise<AssistantAnswer> {
 		const question = input.question.trim();
 		if (!question) throw new BadRequestException(Message.BAD_REQUEST);
@@ -66,8 +79,8 @@ export class AssistantService {
 		const previousQuestion = input.previousQuestion?.trim() || undefined;
 		const started = Date.now();
 
-		const visitorKey = viewer.memberId ? `member:${String(viewer.memberId)}` : `guest:${viewer.address}`;
-		const limit = viewer.memberId ? assistantMemberDailyLimit : assistantGuestDailyLimit;
+		const visitorKey = assistantVisitorKey(viewer);
+		const limit = assistantQuestionLimit(viewer);
 
 		const cacheKey = AssistantCache.key(question, locale, previousQuestion);
 		const cached = this.cache.get(cacheKey);

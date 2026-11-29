@@ -26,6 +26,8 @@ export enum Message {
 	ONLY_SPECIFIC_ROLES_ALLOWED = 'Allowed only for members with specific roles!',
 	NOT_ALLOWED_REQUEST = 'Not Allowed Request!',
 	PROVIDE_ALLOWED_FORMAT = 'Please provide jpg, jpeg or png images!',
+	PROVIDE_AUDIO = 'Please provide a webm, mp4, ogg, mp3 or wav recording!',
+	AUDIO_TOO_LARGE = 'A recording must be at most 1 MB (about 30 seconds)!',
 	SELF_SUBSCRIPTION_DENIED = 'Self subscription is denied!',
 	INVALID_CHAT_MESSAGE = 'Message must be text of 1 to 3000 characters!',
 	CHAT_RATE_LIMITED = 'You can send at most 1 message per second!',

@@ -1,8 +1,9 @@
 import { INestApplication } from '@nestjs/common';
 import { Connection, Types } from 'mongoose';
 import { ErrorReason, Message } from '../src/libs/enums/common.enum';
-import { assistantGuestDailyLimit, assistantMemberDailyLimit } from '../src/libs/config';
-import { createE2eApp, gql, onlyError } from './e2e/e2e-app';
+import { assistantGuestDailyLimit, assistantMemberDailyLimit, voiceMaxBytes } from '../src/libs/config';
+import request from 'supertest';
+import { createE2eApp, gql, gqlUpload, onlyError } from './e2e/e2e-app';
 
 /**
  * API smoke suite (Step 11 part 6, D-32): the settled rules through the whole stack (GraphQL schema, guards,
@@ -1849,6 +1850,52 @@ describe('AgentsHub API (e2e smoke)', () => {
 			expect(asMember).toMatchObject({ status: 'SEARCH_ONLY', loginRequired: false });
 			// the member asked once in the D-55 test above
 			expect(asMember.remainingToday).toBe(assistantMemberDailyLimit - 2);
+		});
+	});
+
+	describe('voice questions (D-56)', () => {
+		const ASK_BY_VOICE = `mutation ($audio: Upload!, $input: AssistantVoiceInput!) {
+			askAssistantByVoice(audio: $audio, input: $input) { status transcript loginRequired remainingVoiceToday speechUrl answer { status } }
+		}`;
+		const record = (content: Buffer, contentType = 'audio/webm;codecs=opus') =>
+			gqlUpload<{ askAssistantByVoice: Record<string, unknown> }>(
+				app,
+				ASK_BY_VOICE,
+				{ input: { locale: 'UZ' } },
+				{ variable: 'audio', content, filename: 'question.webm', contentType },
+			);
+
+		it('is off without a speech key: the client hides the microphone, a recording gets UNAVAILABLE', async () => {
+			const enabled = await gql<{ assistantVoiceEnabled: boolean }>(app, `query { assistantVoiceEnabled }`);
+			expect(enabled.data!.assistantVoiceEnabled).toBe(false);
+
+			const response = await record(Buffer.from('opus-bytes'));
+			expect(response.errors).toBeUndefined();
+			expect(response.data!.askAssistantByVoice).toEqual({
+				status: 'UNAVAILABLE',
+				transcript: '',
+				loginRequired: false,
+				remainingVoiceToday: 0,
+				speechUrl: null,
+				answer: null,
+			});
+		});
+
+		it('the speech endpoint is off too, and never voices an unsigned text', async () => {
+			const response = await request(app.getHttpServer()).get('/assistant/speech?t=forged.token');
+			expect(response.status).toBe(503);
+			expect(response.headers['content-type']).toContain('application/json');
+		});
+
+		it('refuses a file that is not audio, and a recording over the size limit', async () => {
+			expect(onlyError(await record(Buffer.from('png'), 'image/png'))).toEqual({
+				code: 'BAD_REQUEST',
+				message: Message.PROVIDE_AUDIO,
+			});
+			expect(onlyError(await record(Buffer.alloc(voiceMaxBytes + 1)))).toEqual({
+				code: 'BAD_REQUEST',
+				message: Message.AUDIO_TOO_LARGE,
+			});
 		});
 	});
 });
