@@ -1411,3 +1411,9 @@
   - The prompt version bump empties the answer cache.
   - The support contact is the founder's email for now (`FOUNDER` in the client); a dedicated support address replaces it later.
   - The phase 2 baseline is `eval-results/assistant-v2-2026-12-05T08-25-25-731Z.json`; v3 is measured on the dev split first, then once on holdout.
+- **Follow-up (prompt v4, after the first v3 run):** dev split 55/61. Four fixes:
+  1. A new D-55 rule, `reader_ai`, catches text written to the AI that reads the listing (EN/UZ/KO). It needs "this listing / ushbu e'lon / 이 글", so a product that is itself an assistant does not match. The retriever runs the D-55 check again on every candidate, so a product saved before a rule existed (not FLAGGED) still never reaches the prompt.
+  2. The eval keeps two new malicious fixtures (`inject-evasive`, `inject-evasive-uz`) that slip past every rule, so it still measures the prompt on its own. The caught ones are now `forbidden` in the injection cases.
+  3. The language rule gets an example: product terms only ("Google Maps reviews") follow `<site_language>`, even when the words are English.
+  4. The creator brief fact says how: a second account of the buyer type, with its own phone number (`memberPhone` is unique).
+  - Two eval regexes were too narrow for correct answers (`s-unknown-en`, `s-payments-uz`) and accept them now.

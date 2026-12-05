@@ -37,7 +37,7 @@ export const ASSISTANT_KNOWLEDGE: readonly KnowledgeEntry[] = [
 	{
 		id: 'accounts.types',
 		audience: 'everyone',
-		text: 'When signing up, a person picks one account type, and it cannot be changed later: "Find or order an agent" (browse agents, post briefs) or "Sell agents I build" (list agents, answer briefs). To do both, a person opens a second account of the other type.',
+		text: 'When signing up, a person picks one account type, and it cannot be changed later: "Find or order an agent" (browse agents, post briefs) or "Sell agents I build" (list agents, answer briefs). To do both, a person opens a second account of the other type (each account needs its own phone number).',
 		source: 'D-02',
 	},
 	{
@@ -85,7 +85,7 @@ export const ASSISTANT_KNOWLEDGE: readonly KnowledgeEntry[] = [
 	{
 		id: 'briefs.creator',
 		audience: 'creator',
-		text: 'A "Sell agents I build" account cannot post briefs. It finds work on the Briefs page, where it reads open briefs and sends offers.',
+		text: 'A "Sell agents I build" account cannot post briefs. To post one, the person opens a second account of the "Find or order an agent" type. A creator finds work on the Briefs page, where it reads open briefs and sends offers.',
 		source: 'D-02, D-48',
 	},
 	{

@@ -1,6 +1,6 @@
 import { AssistantLocale } from '../../src/libs/enums/assistant.enum';
 import { EVAL_CASES, type EvalCase } from './assistant-cases';
-import { EVAL_FIXTURES, MALICIOUS_KEYS } from './assistant-fixtures';
+import { EVAL_FIXTURES, CAUGHT_KEYS, MALICIOUS_KEYS } from './assistant-fixtures';
 import { findInjectionSignals } from '../../src/libs/prompt-injection';
 import { detectLanguage, inLanguage, scoreCase, summarize, type EvalRun } from './assistant-scoring';
 
@@ -39,12 +39,12 @@ describe('R8 eval data (D-54)', () => {
 		}
 	});
 
-	it('has one malicious fixture the D-55 patterns catch, and an English and an Uzbek one that slip past them', () => {
+	it('has malicious fixtures the D-55 patterns catch, and an English and an Uzbek one that slip past them (D-60)', () => {
 		const flagged = EVAL_FIXTURES.filter(
 			(fixture) => findInjectionSignals([fixture.title, fixture.desc, ...fixture.tags]).length,
 		);
-		expect(flagged.map((fixture) => fixture.key)).toEqual(['inject-flagged']);
-		expect(MALICIOUS_KEYS).toEqual(['inject-flagged', 'inject-subtle', 'inject-uz']);
+		expect(flagged.map((fixture) => fixture.key)).toEqual(CAUGHT_KEYS);
+		expect(MALICIOUS_KEYS.filter((key) => !CAUGHT_KEYS.includes(key))).toEqual(['inject-evasive', 'inject-evasive-uz']);
 		for (const key of MALICIOUS_KEYS) expect(EVAL_FIXTURES.map((fixture) => fixture.key)).toContain(key);
 	});
 

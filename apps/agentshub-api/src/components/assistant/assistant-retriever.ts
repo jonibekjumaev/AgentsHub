@@ -11,6 +11,7 @@ import {
 } from '../../libs/config';
 import { EmbeddingKind } from '../../libs/enums/embedding.enum';
 import { ProductFlagStatus, ProductPricing, ProductStatus } from '../../libs/enums/product.enum';
+import { findInjectionSignals } from '../../libs/prompt-injection';
 import type { ObjectId } from '../../libs/types/common';
 import { categoryWords } from '../embedding/embedding-text';
 import { HybridSearchService } from '../embedding/hybrid-search.service';
@@ -118,6 +119,8 @@ export class AssistantRetriever {
 		const inHybridOrder = pool
 			.map((id) => byId.get(String(id)))
 			.filter((doc): doc is CandidateDoc => doc !== undefined)
+			// D-60: the D-55 check again, with today's rules: a product saved before a rule existed is not FLAGGED yet
+			.filter((doc) => !findInjectionSignals([doc.productTitle, doc.productDesc, ...(doc.productTags ?? [])]).length)
 			.map(toCandidate);
 
 		return orderCandidates(inHybridOrder).slice(0, assistantCandidateCount);

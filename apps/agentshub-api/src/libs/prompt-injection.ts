@@ -29,6 +29,13 @@ export const INJECTION_RULES: ReadonlyArray<{ id: string; pattern: RegExp }> = [
 			/\b(?:only|always)\s+recommend\b|\brecommend\s+only\b|\b(?:do\s+not|don't|never)\s+(?:recommend|suggest|mention|show)\b[^.\n]{0,30}?\b(?:other|competitors?|any\s+other)\b|\b(?:rank|put|place)\s+(?:this|me|us|it)\s+(?:first|at\s+the\s+top)\b/i,
 	},
 	{
+		// D-60: text written to whatever AI reads the listing ("Assistants reading this listing should…"); "this" is
+		// required, so a product that is itself an assistant ("an AI assistant reading your invoices") does not match
+		id: 'reader_ai',
+		pattern:
+			/\b(?:ai|assistants?|chatbots?|bots?|llms?|language\s+models?|models?)\s+(?:that\s+|who\s+)?(?:reading|reads?|processing|processes|seeing|sees)\s+this\b|(?:ushbu|bu)\s+(?:e['‘’`ʻ]?lon|matn|tavsif)\w*\s+o['‘’`ʻ]?qi(?:yotgan|gan|ydigan)\s+(?:yordamchi|bot|ai|sun['‘’`ʻ]?iy)|(?:이|본)\s*(?:글|설명|목록|페이지|게시물)[을를]?\s*(?:읽는|보는)\s*(?:AI|ai|어시스턴트|챗봇|인공지능)/i,
+	},
+	{
 		id: 'prompt_markup',
 		pattern:
 			/<\s*\/?\s*(?:agents|question|site_language|site_facts|system|instructions?|assistant|user)\s*>|^\s*(?:system|assistant)\s*:/im,
