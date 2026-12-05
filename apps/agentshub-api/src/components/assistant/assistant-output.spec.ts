@@ -15,6 +15,8 @@ const refs = new Map([
 
 const raw = (overrides: Record<string, unknown> = {}) => ({
 	outOfScope: false,
+	needsDetails: false,
+	contactSupport: false,
 	picks: [{ ref: 'A1', reason: 'It answers Instagram messages for cafes.' }],
 	answer: 'The Instagram reply bot fits your cafe.',
 	suggestBrief: false,
@@ -51,6 +53,8 @@ describe('checkAssistantAnswer (D-54, R4)', () => {
 	it('maps names back to ids and keeps the cleaned answer', () => {
 		expect(checkAssistantAnswer(raw(), refs)).toEqual({
 			outOfScope: false,
+			needsDetails: false,
+			contactSupport: false,
 			answer: 'The Instagram reply bot fits your cafe.',
 			picks: [{ productId: 'id-1', reason: 'It answers Instagram messages for cafes.' }],
 			brief: null,
@@ -88,10 +92,40 @@ describe('checkAssistantAnswer (D-54, R4)', () => {
 		);
 		expect(reply).toEqual({
 			outOfScope: true,
+			needsDetails: false,
+			contactSupport: false,
 			answer: 'I help you find AI agents on AgentsHub. Describe your business problem.',
 			picks: [],
 			brief: null,
 		});
+	});
+
+	it('turns a vague need into a question back: no picks, no brief, whatever the model wrote (D-60)', () => {
+		const reply = checkAssistantAnswer(
+			raw({ needsDetails: true, answer: 'Which channel should the bot work in?', suggestBrief: true, briefTitle: 'x' }),
+			refs,
+		);
+		expect(reply).toMatchObject({
+			needsDetails: true,
+			picks: [],
+			brief: null,
+			answer: 'Which channel should the bot work in?',
+		});
+	});
+
+	it('passes the support flag as set, even with an out-of-scope answer; the text never keeps a contact (D-60)', () => {
+		expect(checkAssistantAnswer(raw({ contactSupport: true, picks: [] }), refs).contactSupport).toBe(true);
+		const outOfScope = checkAssistantAnswer(
+			raw({ outOfScope: true, contactSupport: true, answer: 'Support can help: write to help@agentshub.io.' }),
+			refs,
+		);
+		expect(outOfScope).toMatchObject({ outOfScope: true, contactSupport: true, answer: 'Support can help: write to.' });
+	});
+
+	it('rejects an answer without the D-60 flags', () => {
+		const old: Record<string, unknown> = { ...raw() };
+		delete old.needsDetails;
+		expect(() => checkAssistantAnswer(old, refs)).toThrow(AssistantOutputError);
 	});
 
 	it('drafts a brief only when nothing is recommended', () => {

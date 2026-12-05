@@ -19,17 +19,28 @@ import { AssistantInput } from '../../libs/dto/assistant/assistant.input';
 import { Product } from '../../libs/dto/product/product';
 import { AssistantLocale, AssistantStatus } from '../../libs/enums/assistant.enum';
 import { Message } from '../../libs/enums/common.enum';
+import { MemberType } from '../../libs/enums/member.enum';
 import { ProductStatus } from '../../libs/enums/product.enum';
 import type { ObjectId } from '../../libs/types/common';
 import { AssistantCache } from './assistant-cache';
+import type { AssistantViewerKind } from './assistant-knowledge';
 import { AssistantOutputError, AssistantReply, checkAssistantAnswer } from './assistant-output';
 import { ASSISTANT_PROMPT_VERSION, assistantAnswerSchema, buildAssistantPrompt } from './assistant-prompt';
 import { AssistantCandidate, AssistantRetriever } from './assistant-retriever';
 import { AssistantUsageService } from './assistant-usage.service';
 import { LlmProvider, LlmUnavailableError } from './llm.provider';
 
-/** Who is asking: a member by id, a guest by the client address (D-51: TRUST_PROXY behind a proxy). */
-export type AssistantViewer = { memberId: ObjectId | null; address: string };
+/**
+ * Who is asking: a member by id and account type (from the token), a guest by the client address (D-51: TRUST_PROXY
+ * behind a proxy).
+ */
+export type AssistantViewer = { memberId: ObjectId | null; memberType: MemberType | null; address: string };
+
+/** D-60: who the prompt says is asking. An admin answers like a buyer. */
+export const assistantViewerKind = (viewer: AssistantViewer): AssistantViewerKind => {
+	if (!viewer.memberId) return 'guest';
+	return viewer.memberType === MemberType.CREATOR ? 'creator' : 'buyer';
+};
 
 /** The site-wide counter of LLM calls. */
 const SITE_KEY = 'site';
@@ -82,7 +93,9 @@ export class AssistantService {
 		const visitorKey = assistantVisitorKey(viewer);
 		const limit = assistantQuestionLimit(viewer);
 
-		const cacheKey = AssistantCache.key(question, locale, previousQuestion);
+		const viewerKind = assistantViewerKind(viewer);
+		// D-60: the answer depends on who asks ("can I post a brief?"), so the viewer is part of the key
+		const cacheKey = AssistantCache.key(question, locale, previousQuestion, viewerKind);
 		const cached = this.cache.get(cacheKey);
 		if (cached) {
 			const used = await this.usage.used(visitorKey);
@@ -97,6 +110,8 @@ export class AssistantService {
 				status: AssistantStatus.LIMIT_REACHED,
 				answer: '',
 				outOfScope: false,
+				needsDetails: false,
+				contactSupport: false,
 				picks: [],
 				brief: null,
 				loginRequired: !viewer.memberId,
@@ -107,10 +122,12 @@ export class AssistantService {
 
 		// review issue 3: a follow-up ("a cheaper one?") finds nothing alone; searched with the previous question it does
 		const candidates = await this.retriever.retrieve(previousQuestion ? `${previousQuestion}\n${question}` : question);
-		const fallback = (skipped: string) => {
+		const fallback = (skipped: string, httpStatus?: number) => {
 			this.log({
 				status: AssistantStatus.SEARCH_ONLY,
 				skipped,
+				// D-60: tells a rate limit (429) from a bad key or a 5xx; only the code, never the provider's text
+				...(httpStatus === undefined ? {} : { httpStatus }),
 				candidates: candidates.length,
 				ms: Date.now() - started,
 			});
@@ -121,7 +138,7 @@ export class AssistantService {
 		const site = await this.usage.consume(SITE_KEY, assistantDailyCallCap);
 		if (!site.allowed) return fallback('site_cap');
 
-		const prompt = buildAssistantPrompt(question, candidates, locale, previousQuestion);
+		const prompt = buildAssistantPrompt(question, candidates, locale, previousQuestion, viewerKind);
 		try {
 			const result = await this.llm.completeJson({
 				system: prompt.system,
@@ -140,12 +157,14 @@ export class AssistantService {
 				candidates: candidates.length,
 				picks: reply.picks.length,
 				outOfScope: reply.outOfScope,
+				needsDetails: reply.needsDetails,
+				contactSupport: reply.contactSupport,
 				brief: reply.brief !== null,
 				ms: Date.now() - started,
 			});
 			return this.toAnswer(AssistantStatus.ANSWERED, reply, viewer, remainingToday);
 		} catch (err) {
-			if (err instanceof LlmUnavailableError) return fallback(err.reason);
+			if (err instanceof LlmUnavailableError) return fallback(err.reason, httpStatusOf(err.message));
 			if (err instanceof AssistantOutputError) return fallback('invalid_answer');
 			throw err;
 		}
@@ -170,6 +189,8 @@ export class AssistantService {
 			status,
 			answer: reply.answer,
 			outOfScope: reply.outOfScope,
+			needsDetails: reply.needsDetails,
+			contactSupport: reply.contactSupport,
 			picks,
 			brief: reply.brief,
 			loginRequired: false,
@@ -197,9 +218,17 @@ export class AssistantService {
 	}
 }
 
+/** The HTTP status in a provider's error message ("Gemini 429: …", "Anthropic 529: …"), if there is one. */
+export const httpStatusOf = (message: string): number | undefined => {
+	const match = /^\w+ (\d{3}):/.exec(message);
+	return match ? Number(match[1]) : undefined;
+};
+
 /** A search-only answer: the best matches, no reasons, no text (the client writes its own line). */
 const searchOnly = (candidates: AssistantCandidate[]): AssistantReply => ({
 	outOfScope: false,
+	needsDetails: false,
+	contactSupport: false,
 	answer: '',
 	picks: candidates.slice(0, assistantMaxPicks).map((candidate) => ({ productId: candidate.id, reason: '' })),
 	brief: null,

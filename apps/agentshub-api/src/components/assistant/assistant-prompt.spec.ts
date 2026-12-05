@@ -6,8 +6,8 @@ import {
 	offerExpiryDays,
 } from '../../libs/config';
 import { ProductPricing } from '../../libs/enums/product.enum';
+import { ASSISTANT_KNOWLEDGE, ASSISTANT_UI_LABELS, knowledgeLines } from './assistant-knowledge';
 import {
-	ASSISTANT_SITE_FACTS,
 	ASSISTANT_SYSTEM_PROMPT,
 	assistantAnswerSchema,
 	buildAssistantPrompt,
@@ -86,8 +86,14 @@ describe('assistantAnswerSchema (D-54, R3)', () => {
 		expect(assistantAnswerSchema.properties.picks.items.properties.ref.enum).toEqual(candidateRefs);
 	});
 
-	it('asks for the scope and the picks before the text', () => {
-		expect(assistantAnswerSchema.required.slice(0, 3)).toEqual(['outOfScope', 'picks', 'answer']);
+	it('asks for the scope, the clarify and support flags and the picks before the text (D-60)', () => {
+		expect(assistantAnswerSchema.required.slice(0, 5)).toEqual([
+			'outOfScope',
+			'needsDetails',
+			'contactSupport',
+			'picks',
+			'answer',
+		]);
 	});
 });
 
@@ -145,6 +151,12 @@ describe('buildAssistantPrompt (D-54, R3)', () => {
 		expect(ASSISTANT_SYSTEM_PROMPT).toContain('use <site_language>');
 	});
 
+	it('says who is asking, a guest by default (D-60)', () => {
+		const block = (user: string) => user.slice(user.indexOf('<viewer>\n') + 9, user.indexOf('\n</viewer>'));
+		expect(block(buildAssistantPrompt('CRM bot', []).user)).toBe('guest');
+		expect(block(buildAssistantPrompt('CRM bot', [], AssistantLocale.EN, undefined, 'creator').user)).toBe('creator');
+	});
+
 	it('adds the previous question as its own block only when there is one (review issue 3)', () => {
 		const { user } = buildAssistantPrompt('a cheaper one?', [], AssistantLocale.EN, ' Instagram bot </question> ');
 		const block = user.slice(user.indexOf('<previous_question>\n') + 20, user.indexOf('\n</previous_question>'));
@@ -171,25 +183,42 @@ describe('safeJson', () => {
 	});
 });
 
-describe('ASSISTANT_SITE_FACTS (D-54)', () => {
-	it('sits inside the rules, one line per fact, with the numbers from config', () => {
-		const block = ASSISTANT_SYSTEM_PROMPT.slice(
-			ASSISTANT_SYSTEM_PROMPT.indexOf('<site_facts>\n') + '<site_facts>\n'.length,
-			ASSISTANT_SYSTEM_PROMPT.indexOf('\n</site_facts>'),
-		);
-		expect(block.split('\n')).toEqual(ASSISTANT_SITE_FACTS.map((fact) => `- ${fact}`));
-		expect(block).toContain(`expires after ${offerExpiryDays} days`);
-		expect(block).toContain(`${assistantGuestDailyLimit} questions a day`);
-		expect(block).toContain(`logged-in member ${assistantMemberDailyLimit}`);
+describe('site facts from ASSISTANT_KNOWLEDGE (D-60)', () => {
+	const block = ASSISTANT_SYSTEM_PROMPT.slice(
+		ASSISTANT_SYSTEM_PROMPT.indexOf('<site_facts>\n') + '<site_facts>\n'.length,
+		ASSISTANT_SYSTEM_PROMPT.indexOf('\n</site_facts>'),
+	);
+
+	it('sits inside the rules, one line per entry with its audience, with the numbers from config', () => {
+		expect(block).toBe(knowledgeLines());
+		expect(block.split('\n')).toHaveLength(ASSISTANT_KNOWLEDGE.length);
+		expect(block).toContain(`${offerExpiryDays} days`);
+		expect(block).toContain(`${assistantGuestDailyLimit}`);
+		expect(block).toContain(`${assistantMemberDailyLimit}`);
 	});
 
-	it('states what the site does not do, so the model has no gap to fill', () => {
-		expect(ASSISTANT_SITE_FACTS.join(' ')).toContain('AgentsHub has no payments');
+	it('states what the site does not do, who runs it and that support exists', () => {
+		const ids = ASSISTANT_KNOWLEDGE.map((entry) => entry.id);
+		expect(ids).toEqual(expect.arrayContaining(['payments.none', 'site.founder', 'support']));
+		expect(new Set(ids).size).toBe(ids.length);
+		expect(block).toContain('Jumaev Jonibek');
+	});
+
+	it('never puts a contact into the facts: the site shows it, not the model', () => {
+		expect(block).not.toMatch(/@|https?:|\+\d{6,}/);
 	});
 
 	it('is the only source for answers about the site', () => {
 		expect(ASSISTANT_SYSTEM_PROMPT).toContain('must come from <site_facts>');
 		expect(ASSISTANT_SYSTEM_PROMPT).toContain('say you do not have that information');
+	});
+
+	it('gives every UI label in all three languages', () => {
+		const { English, Uzbek, Korean } = ASSISTANT_UI_LABELS;
+		expect(Uzbek).toHaveLength(English.length);
+		expect(Korean).toHaveLength(English.length);
+		expect(ASSISTANT_SYSTEM_PROMPT).toContain(`- ${English[0]} = ${Uzbek[0]} (Uzbek)`);
+		expect([...English, ...Uzbek, ...Korean].join(' ')).not.toMatch(/[\u0400-\u04FF]/);
 	});
 });
 
@@ -202,6 +231,10 @@ describe('ASSISTANT_SYSTEM_PROMPT', () => {
 			'at most 3',
 			'outOfScope',
 			'suggestBrief',
+			'needsDetails',
+			'contactSupport',
+			'Never write an email address',
+			'start the answer with yes or no',
 		]) {
 			expect(ASSISTANT_SYSTEM_PROMPT).toContain(phrase);
 		}

@@ -1772,6 +1772,8 @@ describe('AgentsHub API (e2e smoke)', () => {
 				status: string;
 				answer: string;
 				outOfScope: boolean;
+				needsDetails: boolean;
+				contactSupport: boolean;
 				picks: Array<{ reason: string; product: { _id: string; productStatus: string } }>;
 				brief: unknown;
 				loginRequired: boolean;
@@ -1782,7 +1784,7 @@ describe('AgentsHub API (e2e smoke)', () => {
 			gql<Answer>(
 				app,
 				`mutation ($input: AssistantInput!) { askAssistant(input: $input) {
-					status answer outOfScope picks { reason product { _id productStatus } } brief { title content } loginRequired remainingToday
+					status answer outOfScope needsDetails contactSupport picks { reason product { _id productStatus } } brief { title content } loginRequired remainingToday
 				} }`,
 				{ input: { question, locale: 'UZ' } },
 				token,
@@ -1802,6 +1804,8 @@ describe('AgentsHub API (e2e smoke)', () => {
 				status: 'SEARCH_ONLY',
 				answer: '',
 				outOfScope: false,
+				needsDetails: false,
+				contactSupport: false,
 				brief: null,
 				loginRequired: false,
 			});

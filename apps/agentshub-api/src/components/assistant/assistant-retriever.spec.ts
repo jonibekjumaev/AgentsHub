@@ -61,6 +61,16 @@ describe('orderCandidates (D-54)', () => {
 		expect(orderCandidates(far)[0].name).toBe('first');
 	});
 
+	it('lets the rank pass at most 3 places (D-60): relevance decides, the rank breaks near-ties', () => {
+		const behind = (places: number) => [
+			at(0, 'first'),
+			...Array.from({ length: places - 1 }, (_, i) => at(0, `filler ${i}`)),
+			at(100, 'best rated'),
+		];
+		expect(orderCandidates(behind(3))[0].name).toBe('best rated');
+		expect(orderCandidates(behind(4))[0].name).toBe('first');
+	});
+
 	it('uses the rank relative to the best among the candidates', () => {
 		// same ratio, same order, whatever the scale of the nightly score
 		const small = orderCandidates([at(1, 'a'), at(2, 'b')]).map((c) => c.name);

@@ -945,6 +945,8 @@ mutation ($input: AssistantInput!) {
     status          # ANSWERED | SEARCH_ONLY | LIMIT_REACHED
     answer          # the model's text, plain; "" for SEARCH_ONLY and LIMIT_REACHED
     outOfScope      # the question was not about AgentsHub
+    needsDetails    # the need was too vague: answer is one question back, no picks (D-60)
+    contactSupport  # only a person can help: show the support contact under the answer (D-60)
     picks { reason product { _id productTitle productImages productPricing productPrice memberData { memberNick } meLiked { myFavorite } } }
     brief { title content }   # a draft for the brief form when no agent fits; null otherwise
     loginRequired   # LIMIT_REACHED for a guest
@@ -959,6 +961,9 @@ mutation ($input: AssistantInput!) {
 - **SEARCH_ONLY:** the model was not used (no key, an outage, the site's daily cap). `answer` is empty: show your own localized line ("Here are the closest matches") above the picks; reasons are empty.
 - **LIMIT_REACHED:** no picks. `loginRequired: true` → "You've used today's free questions. Log in to continue" with a login button; otherwise "You've used today's questions; come back tomorrow".
 - `outOfScope: true`: show `answer` only (it invites the visitor to describe a business problem).
+- `needsDetails: true`: show `answer` only; it is a question for the visitor to answer in the next message.
+- `contactSupport: true` (any status, with or without picks): under the answer, show the support contact as a `mailto:` link. The site renders the address; the model never writes one (D-60).
+- The answer depends on who asks (a guest, a "Find or order an agent" member or a "Sell agents I build" member), taken from the token, so send the token whenever there is one.
 - Render every text as plain text. Links, emails and phone numbers are already removed on the server.
 
 ### 3.11c Voice questions (D-56)

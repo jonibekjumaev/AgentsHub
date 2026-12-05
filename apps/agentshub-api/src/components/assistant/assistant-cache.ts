@@ -2,6 +2,7 @@ import { assistantCacheSize, assistantCacheTtlMs } from '../../libs/config';
 import { AssistantLocale } from '../../libs/enums/assistant.enum';
 import { normalizeQuery } from '../embedding/embedding-text';
 import { ASSISTANT_PROMPT_VERSION } from './assistant-prompt';
+import type { AssistantViewerKind } from './assistant-knowledge';
 import type { AssistantReply } from './assistant-output';
 
 /**
@@ -18,10 +19,15 @@ export class AssistantCache {
 		private readonly maxSize = assistantCacheSize,
 	) {}
 
-	/** A follow-up is a different question: the previous one is part of the key. */
-	public static key(question: string, locale: AssistantLocale, previousQuestion?: string): string {
+	/** A follow-up is a different question: the previous one is part of the key; so is who asks (D-60). */
+	public static key(
+		question: string,
+		locale: AssistantLocale,
+		previousQuestion?: string,
+		viewer: AssistantViewerKind = 'guest',
+	): string {
 		const previous = previousQuestion?.trim() ? normalizeQuery(previousQuestion) : '';
-		return `${ASSISTANT_PROMPT_VERSION}|${locale}|${normalizeQuery(question)}|${previous}`;
+		return `${ASSISTANT_PROMPT_VERSION}|${locale}|${viewer}|${normalizeQuery(question)}|${previous}`;
 	}
 
 	public get(key: string, now = Date.now()): AssistantReply | null {

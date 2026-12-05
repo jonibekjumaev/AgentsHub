@@ -130,6 +130,8 @@ describe('what is said (D-56)', () => {
 		status: AssistantStatus.ANSWERED,
 		answer: 'Ikkita agent mos keladi.',
 		outOfScope: false,
+		needsDetails: false,
+		contactSupport: false,
 		picks: [],
 		brief: null,
 		loginRequired: false,

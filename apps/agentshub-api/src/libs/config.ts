@@ -149,10 +149,12 @@ export const assistantCandidatePool = 20;
 export const assistantCandidateCount = 8;
 /**
  * How much the stored productRank can lift a candidate: score = relevance × (1 + weight × rank / best rank), relevance =
- * 1 / (rankFusionK + position). At 0.25 the best-rated agent passes an unrated one up to 15 places ahead of it, so the
- * rank decides among similar matches while relevance still leads. Tuned in R8.
+ * 1 / (rankFusionK + position). At 0.05 the best-rated agent passes an unrated one at most 3 places ahead of it: the
+ * rank breaks near-ties, relevance decides. D-60: at 0.25 (up to 15 places, the whole pool) a top-ranked listing led the
+ * candidates of half the eval questions whatever they asked, malicious and vague ones included; a rank is likes and
+ * views, which anyone can inflate.
  */
-export const assistantQualityWeight = 0.25;
+export const assistantQualityWeight = 0.05;
 /** A description is cut to this many characters in the prompt: enough to judge the fit, bounded cost. */
 export const assistantSummaryLength = 500;
 /** At most this many tags per candidate in the prompt. */

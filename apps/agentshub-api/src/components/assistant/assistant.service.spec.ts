@@ -12,10 +12,11 @@ import {
 } from '../../libs/config';
 import { AssistantLocale, AssistantStatus } from '../../libs/enums/assistant.enum';
 import { ProductPricing } from '../../libs/enums/product.enum';
+import { MemberType } from '../../libs/enums/member.enum';
 import { assistantAnswerSchema } from './assistant-prompt';
 import { AssistantCandidate, AssistantRetriever } from './assistant-retriever';
 import { AssistantUsageService } from './assistant-usage.service';
-import { AssistantService } from './assistant.service';
+import { AssistantService, assistantViewerKind, httpStatusOf } from './assistant.service';
 import { LlmProvider, LlmUnavailableError } from './llm.provider';
 
 const ids = Array.from({ length: 5 }, () => new Types.ObjectId());
@@ -35,6 +36,8 @@ const product = (index: number) => ({ _id: ids[index], productTitle: `Agent ${in
 
 const modelAnswer = (overrides: Record<string, unknown> = {}) => ({
 	outOfScope: false,
+	needsDetails: false,
+	contactSupport: false,
 	picks: [
 		{ ref: 'A2', reason: 'Fits the cafe.' },
 		{ ref: 'A1', reason: 'Also fits.' },
@@ -46,8 +49,8 @@ const modelAnswer = (overrides: Record<string, unknown> = {}) => ({
 	...overrides,
 });
 
-const guest = { memberId: null, address: '1.2.3.4' };
-const member = { memberId: ids[4], address: '1.2.3.4' };
+const guest = { memberId: null, memberType: null, address: '1.2.3.4' };
+const member = { memberId: ids[4], memberType: MemberType.USER, address: '1.2.3.4' };
 
 describe('AssistantService (D-54, R5)', () => {
 	let service: AssistantService;
@@ -95,6 +98,8 @@ describe('AssistantService (D-54, R5)', () => {
 			status: AssistantStatus.ANSWERED,
 			answer: 'Two agents fit your cafe.',
 			outOfScope: false,
+			needsDetails: false,
+			contactSupport: false,
 			picks: [
 				{ product: product(1), reason: 'Fits the cafe.' },
 				{ product: product(0), reason: 'Also fits.' },
@@ -200,6 +205,36 @@ describe('AssistantService (D-54, R5)', () => {
 		expect((await service.ask({ question: 'bot' }, guest)).status).toBe(AssistantStatus.SEARCH_ONLY);
 		await service.ask({ question: 'bot' }, guest);
 		expect(llm.completeJson).toHaveBeenCalledTimes(2);
+	});
+
+	it('logs the HTTP status of a provider failure, never its text (D-60)', async () => {
+		llm.completeJson.mockRejectedValue(new LlmUnavailableError('error', 'Gemini 429: quota exceeded for my secret'));
+		productModel.resolve('aggregate', []);
+		await service.ask({ question: 'bot' }, guest);
+
+		const line = (logSpy.mock.calls as unknown[][])
+			.map((call) => String(call[0]))
+			.find((l) => l.startsWith('Assistant:'));
+		expect(line).toContain('"skipped":"error"');
+		expect(line).toContain('"httpStatus":429');
+		expect(line).not.toContain('secret');
+		expect(httpStatusOf('Anthropic 529: overloaded')).toBe(529);
+		expect(httpStatusOf('Network error')).toBeUndefined();
+	});
+
+	it('tells the model who is asking, and keeps a separate cache per kind of viewer (D-60)', async () => {
+		llm.completeJson.mockResolvedValue({ json: modelAnswer(), inputTokens: 1, outputTokens: 1 });
+		productModel.resolve('aggregate', []).resolve('aggregate', []);
+		const creator = { memberId: new Types.ObjectId(), memberType: MemberType.CREATOR, address: '1.2.3.4' };
+
+		await service.ask({ question: 'can I post a brief?' }, member);
+		await service.ask({ question: 'can I post a brief?' }, creator);
+
+		expect(llm.completeJson).toHaveBeenCalledTimes(2);
+		const users = (llm.completeJson.mock.calls as [{ user: string }][]).map(([request]) => request.user);
+		expect(users[0]).toContain('<viewer>\nbuyer\n</viewer>');
+		expect(users[1]).toContain('<viewer>\ncreator\n</viewer>');
+		expect(assistantViewerKind(guest)).toBe('guest');
 	});
 
 	it('searches a follow-up together with the previous question and keeps it out of the plain cache', async () => {

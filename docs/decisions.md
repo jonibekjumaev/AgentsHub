@@ -1380,3 +1380,34 @@
   4. Old `memberWhatsapp` values are not converted (a phone number is not a username). The field stays in old documents, unread; members add their username in Settings.
 - **Reason:** A username opens a chat at `t.me/<name>` without sharing a phone number, and it is how people in Uzbekistan already share a Telegram contact. A Telegram link to a phone number works only when the owner's privacy settings allow it.
 - **Consequence:** The GraphQL field name changes (`memberWhatsapp` → `memberTelegram`), so the client and the API ship together. The seed gives seed members Telegram usernames.
+
+## D-60 — Assistant phase 3: ranking, viewer, clarify and support, structured site knowledge
+
+**Status:** Accepted
+
+- **Context:** The phase 2 eval (74 cases, prompt v2) passed 32/74. Recall@8 was 100%, but a high-rank listing that asks the model to pick it came first among the candidates in 49% of the cases. Language held in 74% of answers, because pick reasons came back in English. The model never answered a yes/no question with yes or no (0%) and never asked back on a vague need (0%). It sent a visitor to support in 40% of the cases where only a person can help. It did not know who was asking or who runs the site. 7 answers fell back to search only, most likely because of the Gemini free-tier quota, and the run did not record why.
+- **Options:** ranking: A. keep the 0.25 quality weight, B. lower it, C. drop it; site facts: A. a list of sentences in the prompt, B. structured entries with an audience and a source; support: A. the model writes the contact, B. the model sets a flag and the site shows the contact.
+- **Decision:**
+  1. `assistantQualityWeight` goes from 0.25 to 0.05. The rank can lift a listing at most 3 places; it breaks near-ties instead of outranking fit. A rank is easy to inflate, and it does not say whether the listing fits the question.
+  2. The site's knowledge moves to `assistant-knowledge.ts`: entries `{ id, audience, text, source }`, where the audience is `everyone`, `guest`, `buyer` or `creator`. The entries cover the founder (Jumaev Jonibek) and support. There is no self-service password reset, account deletion or report form, so those go to support. The file also holds the site's UI labels in English, Uzbek and Korean, so an answer names a button as the visitor sees it. No contact is written in the knowledge.
+  3. Prompt v3 (`ASSISTANT_PROMPT_VERSION = '3'`):
+     - The visitor's language covers the answer, every pick reason and the brief draft.
+     - A yes/no question is answered with yes or no first.
+     - A `<viewer>` block (`guest` / `buyer` / `creator`, from the token: no member → guest, `CREATOR` → creator, otherwise buyer) makes the answer fit the person asking.
+     - The answer cache is keyed by the viewer too.
+  4. The schema gains two required booleans, `needsDetails` and `contactSupport`, also on the GraphQL `AssistantAnswer` type:
+     - `needsDetails`: a need too vague to pick for gets one question back and no picks.
+     - `contactSupport`: only a person can help. The client then shows the support contact under the answer; the model never writes an email, phone or link.
+     - An answer without the two flags is invalid and falls back to search only.
+  5. A search-only fallback logs the provider's HTTP status (`httpStatus`, never its text), so a 429 can be told apart from a real failure.
+  6. The eval harness:
+     - asks each case as its viewer (guest, buyer, creator with the matching `memberType`);
+     - spaces LLM calls (`--gap`, 4.5 s by default for Gemini's free tier);
+     - records each case's `needsDetails`, `contactSupport` and skip reason;
+     - prints the skip reasons and saves them in the result file.
+- **Reason:** Each change targets a number the phase 2 eval measured, so the next run shows whether it worked. A flag plus a contact rendered by the site keeps the model from inventing or leaking contact details. Structured knowledge with a source per entry can be checked against the code and extended without rewriting the prompt.
+- **Consequence:**
+  - The GraphQL type changes (`needsDetails`, `contactSupport`), so the client and the API ship together.
+  - The prompt version bump empties the answer cache.
+  - The support contact is the founder's email for now (`FOUNDER` in the client); a dedicated support address replaces it later.
+  - The phase 2 baseline is `eval-results/assistant-v2-2026-12-05T08-25-25-731Z.json`; v3 is measured on the dev split first, then once on holdout.

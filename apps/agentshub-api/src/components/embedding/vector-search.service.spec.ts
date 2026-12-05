@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { Types } from 'mongoose';
 import { createMockModel, MockModel } from '../../../test/utils/mock-model';
 import {
+	embeddingTimeoutMs,
 	queryEmbeddingTimeoutMs,
 	vectorSearchCandidates,
 	vectorSearchLimit,
@@ -99,5 +100,51 @@ describe('VectorSearchService (D-52)', () => {
 		provider.model = null;
 		await build();
 		await expect(service.rankedIds(EmbeddingKind.PRODUCT, 'd', {})).resolves.toBeNull();
+	});
+
+	describe('primeQueries', () => {
+		it('embeds many search texts in one call, so the searches that follow call the provider no more', async () => {
+			provider.embed.mockResolvedValueOnce([
+				[0.1, 0.2],
+				[0.3, 0.4],
+			]);
+			productModel.resolve('aggregate', []).resolve('aggregate', []);
+
+			// duplicates (case and spacing aside) and empty texts are embedded once / not at all
+			expect(await service.primeQueries(['Phone bot', 'phone  BOT', 'Invoice router', '  '])).toBe(2);
+			expect(provider.embed).toHaveBeenCalledTimes(1);
+			expect(provider.embed).toHaveBeenCalledWith(['phone bot', 'invoice router'], 'query', embeddingTimeoutMs);
+
+			await service.rankedIds(EmbeddingKind.PRODUCT, 'Phone bot', {});
+			await service.rankedIds(EmbeddingKind.PRODUCT, 'invoice router', {});
+			expect(provider.embed).toHaveBeenCalledTimes(1);
+			const vectors = productModel.aggregate.mock.calls.map(
+				([pipeline]) => (pipeline as Array<{ $vectorSearch: { queryVector: number[] } }>)[0].$vectorSearch.queryVector,
+			);
+			expect(vectors).toEqual([
+				[0.1, 0.2],
+				[0.3, 0.4],
+			]);
+		});
+
+		it('skips texts already cached', async () => {
+			productModel.resolve('aggregate', []);
+			await service.rankedIds(EmbeddingKind.PRODUCT, 'phone bot', {});
+			provider.embed.mockClear();
+
+			expect(await service.primeQueries(['Phone bot'])).toBe(0);
+			expect(provider.embed).not.toHaveBeenCalled();
+		});
+
+		it('throws the provider’s failure, so the caller can wait and retry', async () => {
+			provider.embed.mockRejectedValueOnce(new Error('Voyage 429: rate limited'));
+			await expect(service.primeQueries(['phone bot'])).rejects.toThrow('Voyage 429');
+		});
+
+		it('does nothing without a provider', async () => {
+			provider.model = null;
+			expect(await service.primeQueries(['phone bot'])).toBe(0);
+			expect(provider.embed).not.toHaveBeenCalled();
+		});
 	});
 });

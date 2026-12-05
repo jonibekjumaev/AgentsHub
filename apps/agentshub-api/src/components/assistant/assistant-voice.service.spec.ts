@@ -8,14 +8,15 @@ import {
 } from '../../libs/config';
 import { AssistantAnswer } from '../../libs/dto/assistant/assistant';
 import { AssistantLocale, AssistantStatus, VoiceStatus } from '../../libs/enums/assistant.enum';
+import { MemberType } from '../../libs/enums/member.enum';
 import { AssistantVoiceService, cutQuestion } from './assistant-voice.service';
 import type { AssistantSpeechService, SpokenText } from './assistant-speech.service';
 import type { AssistantUsageService } from './assistant-usage.service';
 import type { AssistantService, AssistantViewer } from './assistant.service';
 import { SpeechRequest, SpeechResult, SpeechToTextProvider, SpeechUnavailableError } from './speech.provider';
 
-const guest: AssistantViewer = { memberId: null, address: '10.0.0.1' };
-const member: AssistantViewer = { memberId: new Types.ObjectId(), address: '10.0.0.2' };
+const guest: AssistantViewer = { memberId: null, memberType: null, address: '10.0.0.1' };
+const member: AssistantViewer = { memberId: new Types.ObjectId(), memberType: MemberType.USER, address: '10.0.0.2' };
 
 const recording = () => ({
 	mimetype: 'audio/webm;codecs=opus',
@@ -26,6 +27,8 @@ const answer: AssistantAnswer = {
 	status: AssistantStatus.ANSWERED,
 	answer: 'Try these.',
 	outOfScope: false,
+	needsDetails: false,
+	contactSupport: false,
 	picks: [],
 	brief: null,
 	loginRequired: false,

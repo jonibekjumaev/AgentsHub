@@ -3,6 +3,8 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, PipelineStage } from 'mongoose';
 import {
 	briefVectorIndex,
+	embeddingBatchSize,
+	embeddingTimeoutMs,
 	productVectorIndex,
 	queryEmbeddingCacheSize,
 	queryEmbeddingCacheTtlMs,
@@ -80,6 +82,27 @@ export class VectorSearchService {
 		}
 	}
 
+	/**
+	 * Embeds many search texts in one provider call and caches their vectors, so the searches that follow need no call
+	 * of their own. For a burst of known searches under a tight rate limit: the eval script (R8) runs 27 questions on
+	 * an Atlas model API key without a payment method, which allows 3 requests a minute. Texts already cached are
+	 * skipped. Throws when the provider fails: the caller decides whether to wait and retry. Returns how many it embedded.
+	 */
+	public async primeQueries(texts: string[], timeoutMs = embeddingTimeoutMs): Promise<number> {
+		if (!this.provider.model) return 0;
+		const now = Date.now();
+		const keys = [...new Set(texts.map(normalizeQuery))].filter((key) => {
+			const cached = key ? this.cache.get(key) : undefined;
+			return key !== '' && !(cached && cached.expiresAt > now);
+		});
+		for (let start = 0; start < keys.length; start += embeddingBatchSize) {
+			const batch = keys.slice(start, start + embeddingBatchSize);
+			const vectors = await this.provider.embed(batch, 'query', timeoutMs);
+			batch.forEach((key, index) => this.remember(key, vectors[index], now));
+		}
+		return keys.length;
+	}
+
 	/** The query vector, from the cache when the same text (case and spacing aside) was searched recently. */
 	private async queryVector(text: string): Promise<number[] | null> {
 		const key = normalizeQuery(text);
@@ -100,9 +123,14 @@ export class VectorSearchService {
 			console.log('Error: query embedding', err instanceof Error ? err.message : err);
 			return null;
 		}
+		this.remember(key, vector, now);
+		return vector;
+	}
+
+	/** Caches a query vector as the most recently used; the least recently used go past queryEmbeddingCacheSize. */
+	private remember(key: string, vector: number[], now: number): void {
 		this.cache.delete(key);
 		this.cache.set(key, { vector, expiresAt: now + queryEmbeddingCacheTtlMs });
 		while (this.cache.size > queryEmbeddingCacheSize) this.cache.delete(this.cache.keys().next().value as string);
-		return vector;
 	}
 }

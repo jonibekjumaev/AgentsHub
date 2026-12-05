@@ -3,15 +3,26 @@ import { AssistantCache } from './assistant-cache';
 import type { AssistantReply } from './assistant-output';
 import { ASSISTANT_PROMPT_VERSION } from './assistant-prompt';
 
-const reply = (answer: string): AssistantReply => ({ outOfScope: false, answer, picks: [], brief: null });
+const reply = (answer: string): AssistantReply => ({
+	outOfScope: false,
+	needsDetails: false,
+	contactSupport: false,
+	answer,
+	picks: [],
+	brief: null,
+});
 
 describe('AssistantCache (D-54, R5)', () => {
-	it('keys by prompt version, site language, the normalized question and the previous one', () => {
+	it('keys by prompt version, site language, viewer, the normalized question and the previous one', () => {
 		expect(AssistantCache.key('  Telegram   BOT ', AssistantLocale.UZ)).toBe(
-			`${ASSISTANT_PROMPT_VERSION}|uz|telegram bot|`,
+			`${ASSISTANT_PROMPT_VERSION}|uz|guest|telegram bot|`,
 		);
 		expect(AssistantCache.key('telegram bot', AssistantLocale.EN)).not.toBe(
 			AssistantCache.key('telegram bot', AssistantLocale.UZ),
+		);
+		// a buyer and a creator asking the same thing get answers written for them (D-60)
+		expect(AssistantCache.key('bot', AssistantLocale.EN, undefined, 'buyer')).not.toBe(
+			AssistantCache.key('bot', AssistantLocale.EN, undefined, 'creator'),
 		);
 		// the same follow-up after another question is another question
 		expect(AssistantCache.key('a cheaper one?', AssistantLocale.EN, 'Instagram bot')).not.toBe(

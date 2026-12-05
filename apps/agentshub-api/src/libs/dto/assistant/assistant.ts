@@ -39,6 +39,14 @@ export class AssistantAnswer {
 	@Field(() => Boolean)
 	outOfScope!: boolean;
 
+	/** D-60: the need was too vague; `answer` is one question back (no picks, no brief). */
+	@Field(() => Boolean)
+	needsDetails!: boolean;
+
+	/** D-60: only a person can help: the client shows the site's support contact (the answer never carries one). */
+	@Field(() => Boolean)
+	contactSupport!: boolean;
+
 	@Field(() => [AssistantPickDto])
 	picks!: AssistantPickDto[];
 

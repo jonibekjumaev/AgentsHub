@@ -14,10 +14,13 @@ export type AssistantPick = { productId: string; reason: string };
 
 /**
  * D-54, R4: the answer as the site shows it. Everything in it passed the checks below, whatever the model wrote.
- * `brief` is a draft for the brief form, only when no agent fits a described need.
+ * `brief` is a draft for the brief form, only when no agent fits a described need. D-60: `needsDetails` marks a
+ * question back for a vague need (no picks, no brief); `contactSupport` asks the site to show its support contact.
  */
 export type AssistantReply = {
 	outOfScope: boolean;
+	needsDetails: boolean;
+	contactSupport: boolean;
 	answer: string;
 	picks: AssistantPick[];
 	brief: { title: string; content: string } | null;
@@ -33,6 +36,8 @@ export class AssistantOutputError extends Error {
 
 type RawAnswer = {
 	outOfScope: boolean;
+	needsDetails: boolean;
+	contactSupport: boolean;
 	picks: Array<{ ref: string; reason: string }>;
 	answer: string;
 	suggestBrief: boolean;
@@ -50,6 +55,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isRawAnswer = (json: unknown): json is RawAnswer =>
 	isRecord(json) &&
 	typeof json.outOfScope === 'boolean' &&
+	typeof json.needsDetails === 'boolean' &&
+	typeof json.contactSupport === 'boolean' &&
 	typeof json.answer === 'string' &&
 	typeof json.suggestBrief === 'boolean' &&
 	typeof json.briefTitle === 'string' &&
@@ -92,7 +99,8 @@ const clean = (text: string, max: number): string => summarize(stripContacts(tex
  * - picks are only listed candidates: a name (A1…) maps back to its id through `refs`; unknown names and repeats are
  *   dropped, at most 3 stay (structured outputs do not guarantee an enum's letter case, so the name is compared in
  *   upper case);
- * - an out-of-scope answer recommends nothing and drafts no brief;
+ * - an out-of-scope answer, or a question back for a vague need (D-60), recommends nothing and drafts no brief;
+ * - the support flag passes as the model set it (D-60): the site shows its own contact, never one from the model;
  * - a brief is drafted only when nothing is recommended, and only if the draft would pass the brief form;
  * - every text is cleaned of contacts and links and cut to its limit.
  */
@@ -102,7 +110,10 @@ export const checkAssistantAnswer = (json: unknown, refs: ReadonlyMap<string, st
 	const answer = clean(json.answer, assistantAnswerMaxLength);
 	if (!answer) throw new AssistantOutputError('The answer is empty after cleaning');
 
-	if (json.outOfScope) return { outOfScope: true, answer, picks: [], brief: null };
+	const { contactSupport } = json;
+	if (json.outOfScope) return { outOfScope: true, needsDetails: false, contactSupport, answer, picks: [], brief: null };
+	if (json.needsDetails)
+		return { outOfScope: false, needsDetails: true, contactSupport, answer, picks: [], brief: null };
 
 	const picks: AssistantPick[] = [];
 	const seen = new Set<string>();
@@ -114,7 +125,14 @@ export const checkAssistantAnswer = (json: unknown, refs: ReadonlyMap<string, st
 		if (picks.length === assistantMaxPicks) break;
 	}
 
-	return { outOfScope: false, answer, picks, brief: picks.length ? null : briefDraft(json) };
+	return {
+		outOfScope: false,
+		needsDetails: false,
+		contactSupport,
+		answer,
+		picks,
+		brief: picks.length ? null : briefDraft(json),
+	};
 };
 
 /** The brief draft, when asked for and valid for the brief form (D-30 lengths); otherwise none. */
