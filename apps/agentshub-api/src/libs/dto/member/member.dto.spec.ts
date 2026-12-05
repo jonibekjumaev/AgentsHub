@@ -15,6 +15,19 @@ import { MemberUpdate, MemberUpdateByAdmin } from './member.update';
 const signup = { memberNick: 'alice', memberPassword: 'longenough', memberPhone: '+998901234567', memberType: 'USER' };
 const adminUpdate = { _id: new Types.ObjectId().toHexString() };
 
+const validTelegrams = ['JumaevJonibek', 'seed_nova', 'abcde', 'a1234', `a${'b'.repeat(31)}`];
+const invalidTelegrams = [
+	'@JumaevJonibek', // stored without @
+	'abcd', // 4 characters
+	`a${'b'.repeat(32)}`, // 33 characters
+	'1abcde', // starts with a digit
+	'_abcde', // starts with an underscore
+	'jumaev.jonibek',
+	'jumaev jonibek',
+	'https://t.me/JumaevJonibek',
+	'+998901234567',
+	'',
+];
 const validPhones = ['+998901234567', '+82101234567', '+12025550123', '+12345678', '+123456789012345'];
 const invalidPhones = [
 	'01012345678', // local format, no +
@@ -137,7 +150,7 @@ describe.each([
 		},
 	);
 
-	it.each(['memberFullName', 'memberDesc', 'memberEmail', 'memberWhatsapp'])(
+	it.each(['memberFullName', 'memberDesc', 'memberEmail', 'memberTelegram'])(
 		'accepts null for the clearable field %s',
 		async (field) => {
 			expect(await invalidFields(cls, { ...base, [field]: null })).toEqual([]);
@@ -153,16 +166,26 @@ describe.each([
 		expect(await invalidFields(cls, { ...base, memberImage: '' })).toEqual([]);
 	});
 
-	it.each(validPhones)('accepts the phone and WhatsApp number %p (D-25)', async (number) => {
-		expect(await invalidFields(cls, { ...base, memberPhone: number, memberWhatsapp: number })).toEqual([]);
+	it.each(validPhones)('accepts the phone number %p (D-25)', async (memberPhone) => {
+		expect(await invalidFields(cls, { ...base, memberPhone })).toEqual([]);
 	});
 
-	it.each(invalidPhones)('rejects the phone and WhatsApp number %p, each with its own message', async (number) => {
-		const errors = await validationErrors(cls, { ...base, memberPhone: number, memberWhatsapp: number });
+	it.each(invalidPhones)('rejects the phone number %p with INVALID_PHONE', async (memberPhone) => {
+		const errors = await validationErrors(cls, { ...base, memberPhone });
 
-		expect(Object.keys(errors).sort()).toEqual(['memberPhone', 'memberWhatsapp']);
+		expect(Object.keys(errors)).toEqual(['memberPhone']);
 		expect(errors.memberPhone).toContain(Message.INVALID_PHONE);
-		expect(errors.memberWhatsapp).toContain(Message.INVALID_WHATSAPP);
+	});
+
+	it.each(validTelegrams)('accepts the Telegram username %p (D-59)', async (memberTelegram) => {
+		expect(await invalidFields(cls, { ...base, memberTelegram })).toEqual([]);
+	});
+
+	it.each(invalidTelegrams)('rejects the Telegram username %p with INVALID_TELEGRAM', async (memberTelegram) => {
+		const errors = await validationErrors(cls, { ...base, memberTelegram });
+
+		expect(Object.keys(errors)).toEqual(['memberTelegram']);
+		expect(errors.memberTelegram).toContain(Message.INVALID_TELEGRAM);
 	});
 
 	it('memberEmail must be an email of at most 254 characters', async () => {

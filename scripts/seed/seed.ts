@@ -128,7 +128,7 @@ async function main(): Promise<void> {
 				memberFullName: member.fullName,
 				memberDesc: member.desc,
 				memberEmail: member.email,
-				memberWhatsapp: member.whatsapp,
+				memberTelegram: member.telegram,
 			});
 			await memberService.updateMember(memberId, profile);
 		}

@@ -67,7 +67,7 @@
 
 ## D-07 — Contact info visible only to logged-in members
 
-**Status:** Accepted
+**Status:** Accepted. **Amended by D-59:** the WhatsApp contact (`memberWhatsapp`) became a Telegram username (`memberTelegram`); the visibility rule is unchanged.
 
 - **Decision:** `memberEmail` and `memberWhatsapp` are returned only for authenticated requests. Guests receive them as `null`.
 - **Reason:** Protects creators and users from scraping and spam.
@@ -583,7 +583,7 @@
 
 ## D-25 — Phone number format
 
-**Status:** Accepted
+**Status:** Accepted. **Amended by D-59:** `memberWhatsapp` is gone, so E.164 now applies to `memberPhone` only.
 
 - **Context:** `memberPhone` is required and unique (`Member.model.ts`), but it has no format rule. Signup accepts any non-empty string, and the update inputs accepted any string, including `''` (audit B12). `memberWhatsapp` already uses E.164 since Step 5 part 2. The Nestar dev data holds Korean local numbers like `010…`.
 - **Options:**
@@ -1367,3 +1367,16 @@
 - **Reason:** The draft lands where it is needed in the shape the form takes, in one click; the cost is bounded by the member's and the site's counters.
 - **Consequence:** Each draft is one LLM call counted in `assistantDailyCallCap`. Matching agents shown under a brief draft (RAG) was considered and left out for now.
 
+## D-59 — Telegram instead of WhatsApp as the member contact
+
+**Status:** Accepted
+
+- **Context:** The second contact next to email (D-07) was a WhatsApp number in E.164 (D-25). The platform's market is Uzbekistan, where people reach a business on Telegram far more than on WhatsApp.
+- **Options:** A. keep WhatsApp; B. add Telegram beside WhatsApp; C. replace WhatsApp with Telegram; for C, store a Telegram phone number or a Telegram username.
+- **Decision:** C, with a username.
+  1. `memberWhatsapp` is renamed to `memberTelegram` in the schema, the `Member` type, `MemberUpdate` and `MemberUpdateByAdmin`. Guests still get `null` (D-07, `MemberContactResolver`); `null` still clears it.
+  2. The value is a Telegram username without `@`: Latin letters, digits and `_`, 5–32 characters, starting with a letter (`telegramUsernameRegex`, Telegram's own username rules). A wrong value fails with `INVALID_TELEGRAM`.
+  3. The frontend accepts `@name`, `t.me/name` or a full link and sends the bare name; it shows `@name` and links to `https://t.me/name`.
+  4. Old `memberWhatsapp` values are not converted (a phone number is not a username). The field stays in old documents, unread; members add their username in Settings.
+- **Reason:** A username opens a chat at `t.me/<name>` without sharing a phone number, and it is how people in Uzbekistan already share a Telegram contact. A Telegram link to a phone number works only when the owner's privacy settings allow it.
+- **Consequence:** The GraphQL field name changes (`memberWhatsapp` → `memberTelegram`), so the client and the API ship together. The seed gives seed members Telegram usernames.

@@ -98,11 +98,11 @@ describe('checkAssistantAnswer (D-54, R4)', () => {
 		const brief = {
 			suggestBrief: true,
 			briefTitle: 'Booking assistant for a dental clinic',
-			briefContent: 'We need an agent that books appointments over WhatsApp and sends reminders.',
+			briefContent: 'We need an agent that books appointments over Telegram and sends reminders.',
 		};
 		expect(checkAssistantAnswer(raw({ ...brief, picks: [] }), refs).brief).toEqual({
 			title: 'Booking assistant for a dental clinic',
-			content: 'We need an agent that books appointments over WhatsApp and sends reminders.',
+			content: 'We need an agent that books appointments over Telegram and sends reminders.',
 		});
 		// a pick wins: recommending and drafting at once makes no sense
 		expect(checkAssistantAnswer(raw(brief), refs).brief).toBeNull();

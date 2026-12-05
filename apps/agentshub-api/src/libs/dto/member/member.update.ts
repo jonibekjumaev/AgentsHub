@@ -15,7 +15,7 @@ import {
 import { MemberStatus } from '../../enums/member.enum';
 import { Message } from '../../enums/common.enum';
 import type { ObjectId } from '../../types/common';
-import { e164PhoneRegex, memberDescMaxLength, memberEmailMaxLength } from '../../config';
+import { e164PhoneRegex, memberDescMaxLength, memberEmailMaxLength, telegramUsernameRegex } from '../../config';
 
 @InputType()
 export class MemberUpdate {
@@ -49,9 +49,9 @@ export class MemberUpdate {
 	memberEmail?: string;
 
 	@IsOptional()
-	@Matches(e164PhoneRegex, { message: Message.INVALID_WHATSAPP })
+	@Matches(telegramUsernameRegex, { message: Message.INVALID_TELEGRAM })
 	@Field(() => String, { nullable: true })
-	memberWhatsapp?: string;
+	memberTelegram?: string;
 
 	@IsOptional()
 	@MaxLength(memberDescMaxLength) // D-35; null still clears it
@@ -109,9 +109,9 @@ export class MemberUpdateByAdmin {
 	memberEmail?: string;
 
 	@IsOptional()
-	@Matches(e164PhoneRegex, { message: Message.INVALID_WHATSAPP })
+	@Matches(telegramUsernameRegex, { message: Message.INVALID_TELEGRAM })
 	@Field(() => String, { nullable: true })
-	memberWhatsapp?: string;
+	memberTelegram?: string;
 
 	@IsOptional()
 	@MaxLength(memberDescMaxLength) // D-35; null still clears it

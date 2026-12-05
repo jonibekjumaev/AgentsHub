@@ -10,7 +10,7 @@ Nestar was a real estate marketplace: agents listed properties. AgentsHub is a m
 
 - **CREATOR** members publish **Products** (listings for AI agents they built). Products replace properties.
 - **USER** members publish **Briefs** (a business need for a custom agent). Briefs are new.
-- There is no in-platform deal flow. Members contact each other off-platform through the email / WhatsApp shown on profiles, visible to logged-in members only (D-07, D-08).
+- There is no in-platform deal flow. Members contact each other off-platform through the email / Telegram shown on profiles, visible to logged-in members only (D-07, D-08).
 - **Naming trap:** in Nestar, "agent" meant the real-estate agent (a member role). In AgentsHub, "agent" means the AI agent (the product). Every old "agent" identifier for the role is now **creator**.
 
 ### How each page section is laid out
@@ -42,13 +42,13 @@ These apply to every page. Build them once (API client, error handler, auth stor
 
 - **Token:** send `Authorization: Bearer <accessToken>` on every request when logged in. `signup` and `login` return the token in `Member.accessToken`. It expires after 30 days.
 - **The token only holds `_id`, `memberType` and `memberNick` (S9).** Don't decode it to fill the profile. Keep the `Member` returned by `login` / `signup` in your store, and after a page reload load it with **`getMe`** (D-33).
-- **Current member** (`getMe: Member!`, logged in, D-33): returns the member of the token, **with their own `memberEmail` / `memberWhatsapp`**. Call it on app start or page reload when a token is stored. It never returns an `accessToken`; keep the stored one.
+- **Current member** (`getMe: Member!`, logged in, D-33): returns the member of the token, **with their own `memberEmail` / `memberTelegram`**. Call it on app start or page reload when a token is stored. It never returns an `accessToken`; keep the stored one.
   - no token, expired / invalid token, deleted member → `UNAUTHENTICATED`: clear the token
   - blocked member → `FORBIDDEN` with `extensions.reason: "MEMBER_BLOCKED"`: clear the token, show the "blocked" screen
 - **Signup** (`signup(input: MemberInput!)`):
   - `memberType` is **required** and must be `USER` or `CREATOR` (D-14). `ADMIN` is rejected. The type can never change later, so a person who wants to both sell and post briefs needs two accounts (D-02). Make the choice explicit in the signup form ("I build AI agents" / "I need an AI agent").
   - `memberNick` 3–12 characters, `memberPhone` E.164 (see 3.1), `memberPassword` at least 8 characters (see 3.1).
-  - Signup can't set email / WhatsApp; the member adds them later in the profile.
+  - Signup can't set email / Telegram; the member adds them later in the profile.
 - **Login** (`login(input: LoginInput!)`): one error for every failed login (D-27):
   - unknown nick, deleted member or wrong password → `UNAUTHENTICATED`, message `"Wrong member nick or password!"`. There is **no** "unknown nick" state any more (`NO_MEMBER_NICK` is gone). Show one generic message.
   - a blocked member with the **correct** password → `FORBIDDEN`, `"You have been blocked!"`, `extensions.reason: "MEMBER_BLOCKED"` (D-33).
@@ -112,7 +112,7 @@ Every GraphQL error has this shape (B14, B15):
 
 - `extensions.validationErrors` is present **only** for validation failures. It holds one message per failed rule:
   - Built-in rules start with the field name, e.g. `"memberNick must be longer than or equal to 3 characters"`, `"productId must be a mongodb id"`. Map them to fields by that first word.
-  - Custom rules have their own text and don't start with the field name: password, phone, WhatsApp and email messages (see 3.1). Map them by the exact message.
+  - Custom rules have their own text and don't start with the field name: password, phone, Telegram and email messages (see 3.1). Map them by the exact message.
 - Business errors (not validation) have **no** `validationErrors`, only `code`, `message` and sometimes `reason`. The message is the important part: many errors share a code (e.g. `BAD_REQUEST`), so the UI tells them apart by message. Keep the messages from the appendix as constants in one place.
 - Sensitive values (passwords, tokens) are replaced with `***` in error messages (S15).
 
@@ -147,7 +147,7 @@ function handleGqlError(err: GqlError) {
 All `update*` mutations follow one rule (B11):
 
 - **Leave a field out to keep it unchanged.** Don't send the whole object back with unchanged values set to `null`.
-- **`null` clears an optional field.** Allowed for: `memberFullName`, `memberDesc`, `memberEmail`, `memberWhatsapp`, `articleImage`, `productDemoUrl`, `productPrice` (see 3.5), `briefBudget`, `briefDeadline`.
+- **`null` clears an optional field.** Allowed for: `memberFullName`, `memberDesc`, `memberEmail`, `memberTelegram`, `articleImage`, `productDemoUrl`, `productPrice` (see 3.5), `briefBudget`, `briefDeadline`.
 - **`null` on a required field is rejected** (`BAD_REQUEST`): `memberNick`, `memberPhone`, `memberImage`, `memberStatus`, `articleTitle`, `articleContent`, `articleStatus`, `commentContent`, `commentStatus`, `productStatus`, `productCategory`, `productPricing`, `productTitle`, `productTags`, `productImages`, `productDesc`, `briefCategory`, `briefStatus`, `briefTitle`, `briefContent`.
 - `memberImage`: send `''` to remove the image (D-15), not `null`.
 
@@ -203,7 +203,7 @@ Use this as a find-and-replace list for queries, fragments, types and route name
 | — | new on `Product`: `productCategory: AgentCategory!`, `productPricing: ProductPricing!`, `productDemoUrl: String`, `productTags: [String!]` |
 | `Member.memberProperties` | `memberProducts` |
 | `Member.memberAddress` | **removed** |
-| — | new on `Member`: `memberBriefs: Int!`, `memberEmail: String`, `memberWhatsapp: String` (contacts are `null` for guests, see 3.1) |
+| — | new on `Member`: `memberBriefs: Int!`, `memberEmail: String`, `memberTelegram: String` (contacts are `null` for guests, see 3.1) |
 | `MemberUpdate.memberPassword`, `MemberUpdateByAdmin.memberPassword` | **removed**; use `changePassword` (D-24) |
 | `MemberUpdateByAdmin.memberType` | **removed**; the type never changes (D-14) |
 | search inputs: `locationList`, `typeList`, `roomsList`, `bedsList`, `options`, `squaresRange` | **removed**; new `categoryList`, `pricingList`, `tagList` (see 3.3) |
@@ -301,14 +301,15 @@ Old values (`propertyLikes`, `propertyViews`, `propertyRank`, `propertyPrice`, `
 - `memberProperties` → `memberProducts`. New `memberBriefs`. `memberAddress` removed.
   - `memberProducts` counts the creator's `ACTIVE` **and** `PAUSED` products (D-16), so it can be higher than the number of products a visitor sees on the profile. Label it "Products", not "Live products".
   - `memberBriefs` counts `OPEN` + `CLOSED` briefs (D-30).
-- **Contacts: `memberEmail`, `memberWhatsapp` (D-07, D-23).**
+- **Contacts: `memberEmail`, `memberTelegram` (D-07, D-23).**
   - They are `null` for guests. They are also `null` for a token whose member is blocked or deleted.
   - They are `null` in the `signup` and `login` responses, because those requests have no token yet. After login, load your own profile with `getMe` (with the new token) to get them.
   - `updateMember` returns them (the request has a token).
   - The API enforces this; don't rely on hiding them in the UI only.
-  - **UI:** on a profile, product or brief page, if the viewer is a guest show "Log in to see contact details" instead of the contacts. For a logged-in viewer, `null` means the member hasn't added that contact. Show email as a `mailto:` link and WhatsApp as a `https://wa.me/<digits>` link (number without the `+`).
-- **Phone and WhatsApp format (D-25):** E.164 only: `+`, country code (no leading 0), digits only, 8–15 digits in total, e.g. `+998901234567`.
-  - Applies to `memberPhone` (signup, `updateMember`, `updateMemberByAdmin`) and `memberWhatsapp`.
+  - **UI:** on a profile, product or brief page, if the viewer is a guest show "Log in to see contact details" instead of the contacts. For a logged-in viewer, `null` means the member hasn't added that contact. Show email as a `mailto:` link and Telegram as `@name` linking to `https://t.me/<name>` (D-59).
+- **Phone format (D-25):** E.164 only: `+`, country code (no leading 0), digits only, 8–15 digits in total, e.g. `+998901234567`.
+  - Applies to `memberPhone` (signup, `updateMember`, `updateMemberByAdmin`).
+- **Telegram format (D-59):** `memberTelegram` is a username without `@`: Latin letters, digits and `_`, 5–32 characters, starting with a letter. Accept `@name` or a `t.me/name` link in the input and send the bare name; show `@name` and link to `https://t.me/name`.
   - The API doesn't reformat: no spaces, dashes or brackets. Normalize in the form before sending (strip spaces and dashes), or use a phone input that outputs E.164.
   - Members from the Nestar dev data may still have stored local numbers (`010…`). They can log in, but must enter an E.164 number the next time they update their phone. Don't pre-validate the stored value on load.
 - **Email:** valid email, at most 254 characters.
@@ -328,7 +329,7 @@ Old values (`propertyLikes`, `propertyViews`, `propertyRank`, `propertyPrice`, `
 | `signup`, `updateMember` | `CONFLICT` | `Already used member nick or phone` | show under nick / phone |
 | `signup`, `changePassword` | `BAD_REQUEST` | `Password must be at least 8 characters!` / `Password must be at most 72 bytes (…)!` | under the password field |
 | `signup`, `updateMember` | `BAD_REQUEST` | `Phone number must be in international format, …` | under phone |
-| `updateMember` | `BAD_REQUEST` | `WhatsApp number must be in international format, …` / `Please provide a valid email of at most 254 characters!` | under the field |
+| `updateMember` | `BAD_REQUEST` | `Telegram username must be 5 to 32 Latin letters, …` / `Please provide a valid email of at most 254 characters!` | under the field |
 | `login` | `UNAUTHENTICATED` | `Wrong member nick or password!` | one generic message |
 | `login` | `TOO_MANY_REQUESTS` | `Too many failed logins. Try again in a few minutes!` | "try again later"; the form stays filled (D-51) |
 | `login`, `getMe` | `FORBIDDEN` | `You have been blocked!` (`reason: MEMBER_BLOCKED`) | "Your account is blocked" screen |
@@ -1094,7 +1095,7 @@ Calling remove on an active / open / closed / paused or missing item → `NOT_FO
 - [ ] Signup requires choosing `USER` or `CREATOR` (D-14).
 - [ ] Login shows one error for wrong nick / password; a blocked screen for `FORBIDDEN` (D-27).
 - [ ] Password rules: 8+ characters, ≤ 72 bytes on signup and new password; no length check on login (D-26).
-- [ ] Phone and WhatsApp inputs produce E.164 (D-25).
+- [ ] The phone input produces E.164 (D-25); the Telegram input sends a bare username (D-59).
 - [ ] Contacts shown only to logged-in viewers, from the API's `null`; "Log in to see contacts" for guests; own contacts loaded with `getMe` after login (D-07, D-23, D-33).
 - [ ] Separate "Change password" form using `changePassword`; `memberPassword` removed from profile edit; no "Forgot password" (D-24).
 - [ ] `memberProducts` / `memberBriefs` shown on profiles.
@@ -1175,7 +1176,7 @@ The `message` strings the UI may need to match. Codes are those the API returns 
 | `Password must be at least 8 characters!` | `BAD_REQUEST` | signup, `changePassword` |
 | `Password must be at most 72 bytes (72 Latin letters, fewer for other alphabets and emoji)!` | `BAD_REQUEST` | signup, `changePassword` |
 | `Phone number must be in international format, e.g. +998901234567 (8 to 15 digits)!` | `BAD_REQUEST` | signup, member updates |
-| `WhatsApp number must be in international format, e.g. +998901234567 (8 to 15 digits)!` | `BAD_REQUEST` | member updates |
+| `Telegram username must be 5 to 32 Latin letters, digits or underscores, starting with a letter, without @!` | `BAD_REQUEST` | member updates |
 | `Please provide a valid email of at most 254 characters!` | `BAD_REQUEST` | member updates |
 | `Price greater than 0 is required for ONE_TIME and SUBSCRIPTION pricing!` | `BAD_REQUEST` | product create / update |
 | `Price is not allowed for FREE and CUSTOM pricing!` | `BAD_REQUEST` | product create / update |

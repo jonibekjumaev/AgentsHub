@@ -12,7 +12,7 @@ import { createE2eApp, gql, gqlUpload, onlyError } from './e2e/e2e-app';
  */
 
 const PASSWORD = 'e2e-password-1';
-const MEMBER = `_id memberNick memberType memberStatus memberEmail memberWhatsapp memberProducts memberBriefs accessToken`;
+const MEMBER = `_id memberNick memberType memberStatus memberEmail memberTelegram memberProducts memberBriefs accessToken`;
 
 describe('AgentsHub API (e2e smoke)', () => {
 	let app: INestApplication;
@@ -55,7 +55,7 @@ describe('AgentsHub API (e2e smoke)', () => {
 	const getProduct = (id: string, token?: string) =>
 		gql<{ getProduct: { _id: string; productStatus: string; memberData: Record<string, unknown> } }>(
 			app,
-			`query ($id: String!) { getProduct(productId: $id) { _id productStatus memberData { memberNick memberEmail memberWhatsapp } } }`,
+			`query ($id: String!) { getProduct(productId: $id) { _id productStatus memberData { memberNick memberEmail memberTelegram } } }`,
 			{ id },
 			token,
 		);
@@ -246,11 +246,11 @@ describe('AgentsHub API (e2e smoke)', () => {
 	});
 
 	describe('contact visibility (D-07, D-23)', () => {
-		it('the creator adds an email and a WhatsApp number', async () => {
+		it('the creator adds an email and a Telegram username', async () => {
 			const response = await gql(
 				app,
 				`mutation ($input: MemberUpdate!) { updateMember(input: $input) { memberEmail } }`,
-				{ input: { memberEmail: 'creator@e2e.test', memberWhatsapp: '+998900000002' } },
+				{ input: { memberEmail: 'creator@e2e.test', memberTelegram: 'e2e_creator' } },
 				creator.token,
 			);
 
@@ -264,9 +264,9 @@ describe('AgentsHub API (e2e smoke)', () => {
 			expect(product.data?.getProduct.memberData).toEqual({
 				memberNick: 'e2e_creator',
 				memberEmail: null,
-				memberWhatsapp: null,
+				memberTelegram: null,
 			});
-			expect(profile.data?.getMember).toMatchObject({ memberEmail: null, memberWhatsapp: null });
+			expect(profile.data?.getMember).toMatchObject({ memberEmail: null, memberTelegram: null });
 		});
 
 		it('a logged-in member gets them', async () => {
@@ -275,7 +275,7 @@ describe('AgentsHub API (e2e smoke)', () => {
 			expect(product.data?.getProduct.memberData).toEqual({
 				memberNick: 'e2e_creator',
 				memberEmail: 'creator@e2e.test',
-				memberWhatsapp: '+998900000002',
+				memberTelegram: 'e2e_creator',
 			});
 		});
 	});
@@ -294,7 +294,7 @@ describe('AgentsHub API (e2e smoke)', () => {
 				memberType: 'CREATOR',
 				memberStatus: 'ACTIVE',
 				memberEmail: 'creator@e2e.test',
-				memberWhatsapp: '+998900000002',
+				memberTelegram: 'e2e_creator',
 				accessToken: null,
 			});
 		});
@@ -1030,7 +1030,7 @@ describe('AgentsHub API (e2e smoke)', () => {
 		it('is a guest on public reads: contact fields are null', async () => {
 			const product = await getProduct(productId, creator.token);
 
-			expect(product.data?.getProduct.memberData).toMatchObject({ memberEmail: null, memberWhatsapp: null });
+			expect(product.data?.getProduct.memberData).toMatchObject({ memberEmail: null, memberTelegram: null });
 		});
 	});
 	// own members and brief: the blocks above count briefs and members, and the creator is blocked by now

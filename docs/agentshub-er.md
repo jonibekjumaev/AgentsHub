@@ -9,7 +9,7 @@ AgentsHub is a marketplace for AI agents.
 
 - **CREATOR** members publish **Products**, which are listings for AI agents they built: images, description, category, pricing, and an optional demo link.
 - **USER** members publish **Briefs**, which describe a business need for a custom AI agent.
-- Contact happens **off-platform**. A member profile shows email/WhatsApp to logged-in members only.
+- Contact happens **off-platform**. A member profile shows email/Telegram to logged-in members only.
 - Social features work as in Nestar: likes, views, comments, follows, board articles, notices and notifications.
 
 ## Conventions
@@ -39,7 +39,7 @@ AgentsHub is a marketplace for AI agents.
 | memberFullName | string | | | |
 | memberImage | string | NN | | default '' — empty means no image, frontend shows a placeholder |
 | memberEmail | string | | | **new**. Contact, visible to logged-in members only |
-| memberWhatsapp | string | | | **new**. Contact, visible to logged-in members only |
+| memberTelegram | string | | | **new**. Telegram username without `@` (D-59, was `memberWhatsapp`). Contact, visible to logged-in members only |
 | memberDesc | string | | | bio, max 500 characters (D-35) |
 | memberBrowsePrivately | boolean | | | **new** (D-42), default false. Profile visits are only counted, never named. Returned to the member themself only |
 | memberProducts | int | NN | | **new** (was `memberProperties`), default 0 |
@@ -416,7 +416,7 @@ All other enums (MemberStatus, MemberAuthType, article and notice enums, Notific
 
 1. Only `CREATOR` members can create, update or delete Products.
 2. Only `USER` members can create, update, close or delete Briefs.
-3. `memberEmail` and `memberWhatsapp` are returned only to authenticated requests.
+3. `memberEmail` and `memberTelegram` are returned only to authenticated requests.
 4. `productPrice` follows D-03, `briefBudget` follows D-04, and `briefDeadline` follows D-05 in `docs/decisions.md`.
 5. Counters (`memberProducts`, `productLikes`, `briefViews`, …) change only through service methods, never directly from client input.
 6. Filter counts (`getProductFacets`, D-43) use the same match rules as `getProducts` over `ACTIVE` products; each group (category, pricing) is counted without its own filter.

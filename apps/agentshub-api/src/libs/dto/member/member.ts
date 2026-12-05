@@ -58,8 +58,9 @@ export class Member {
 	@Field(() => String, { nullable: true })
 	memberEmail?: string;
 
+	/** Telegram username without '@' (D-59). Guests get null, like memberEmail */
 	@Field(() => String, { nullable: true })
-	memberWhatsapp?: string;
+	memberTelegram?: string;
 
 	@Field(() => String, { nullable: true })
 	memberDesc?: string;

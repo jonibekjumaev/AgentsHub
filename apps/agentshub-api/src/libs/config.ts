@@ -298,9 +298,11 @@ export const dummyPasswordHash = '$2a$10$ban1zV0qBemKk3dwfs6JUukL9wuZ0oXIRA/J7IR
 /**  CONTACT CONFIGURATION (D-07)  **/
 
 export const memberEmailMaxLength = 254;
-// E.164: '+', country code without a leading 0, 8–15 digits in total (max 16 characters).
-// One rule for memberPhone and memberWhatsapp (D-25)
+// E.164: '+', country code without a leading 0, 8–15 digits in total (max 16 characters). memberPhone (D-25)
 export const e164PhoneRegex = /^\+[1-9]\d{7,14}$/;
+// memberTelegram (D-59): a Telegram username without '@': Latin letters, digits and '_', 5–32 characters,
+// starting with a letter (Telegram's own username rules). The link is https://t.me/<username>.
+export const telegramUsernameRegex = /^[A-Za-z][A-Za-z0-9_]{4,31}$/;
 
 // User search text is plain text, never a regex pattern (S8)
 export const escapeRegex = (text: string): string => {

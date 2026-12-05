@@ -55,7 +55,8 @@ const MemberSchema = new Schema(
 			lowercase: true,
 		},
 
-		memberWhatsapp: {
+		// D-59: a Telegram username without '@' (replaced memberWhatsapp)
+		memberTelegram: {
 			type: String,
 			trim: true,
 		},

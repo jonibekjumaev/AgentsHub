@@ -71,7 +71,7 @@ export const assistantAnswerSchema = {
 export const ASSISTANT_SITE_FACTS = [
 	'Pages: Agents (the catalog of AI agents), Briefs (open requests from businesses), Creators (the people who build agents) and Community (articles and discussion).',
 	'Accounts: when signing up, a person picks one account type, and it cannot be changed later: "Find or order an agent" (browse agents, post briefs) or "Sell agents I build" (list agents, answer briefs). To do both, a person uses two accounts.',
-	'Browsing agents, briefs and creators works without an account. The email and WhatsApp on a profile are shown only to logged-in members.',
+	'Browsing agents, briefs and creators works without an account. The email and Telegram on a profile are shown only to logged-in members.',
 	'An agent listing shows what the agent does, its category, tags and pricing; some listings have a live demo link. Pricing is Free, a one-time price, a monthly subscription, or Custom (the price is discussed with the creator). Prices are in US dollars.',
 	'AgentsHub has no payments: it does not take money, hold it, or handle contracts or refunds. Members agree on payment directly with each other.',
 	'Briefs: an account of the "Find or order an agent" type posts a brief describing its need, with a category, an optional budget (US dollars) and an optional deadline. Open briefs are public on the Briefs page; the owner can close a brief and reopen it.',

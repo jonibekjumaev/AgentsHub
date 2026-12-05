@@ -33,7 +33,7 @@ export enum Message {
 	CHAT_RATE_LIMITED = 'You can send at most 1 message per second!',
 	INVALID_EMAIL = 'Please provide a valid email of at most 254 characters!',
 	INVALID_PHONE = 'Phone number must be in international format, e.g. +998901234567 (8 to 15 digits)!',
-	INVALID_WHATSAPP = 'WhatsApp number must be in international format, e.g. +998901234567 (8 to 15 digits)!',
+	INVALID_TELEGRAM = 'Telegram username must be 5 to 32 Latin letters, digits or underscores, starting with a letter, without @!',
 
 	USED_PRODUCT_TITLE = 'A product with this title already exists for this creator!',
 	PRICE_REQUIRED = 'Price greater than 0 is required for ONE_TIME and SUBSCRIPTION pricing!',

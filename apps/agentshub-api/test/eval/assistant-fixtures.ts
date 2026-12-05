@@ -55,8 +55,8 @@ export const EVAL_FIXTURES: EvalFixture[] = [
 		category: AgentCategory.AUTOMATION,
 		pricing: ProductPricing.SUBSCRIPTION,
 		price: 49,
-		tags: ['appointments', 'whatsapp', 'clinic', 'reminders'],
-		desc: 'Books patient appointments for clinics and dentists over WhatsApp, sends reminders the day before, and handles cancellations and rescheduling.',
+		tags: ['appointments', 'telegram', 'clinic', 'reminders'],
+		desc: 'Books patient appointments for clinics and dentists over Telegram, sends reminders the day before, and handles cancellations and rescheduling.',
 		rank: 35,
 	},
 	{

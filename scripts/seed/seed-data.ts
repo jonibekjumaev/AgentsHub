@@ -17,7 +17,7 @@ export interface SeedMember {
 	fullName: string;
 	desc: string;
 	email?: string;
-	whatsapp?: string;
+	telegram?: string; // a Telegram username without '@' (D-59)
 	blocked?: boolean; // set to BLOCK after its interactions, like a member blocked later by an admin
 }
 
@@ -29,7 +29,7 @@ export const seedMembers: SeedMember[] = [
 		fullName: 'Nova Labs',
 		desc: 'We build support and sales agents for small online shops.',
 		email: 'nova@example.com',
-		whatsapp: '+19990000101',
+		telegram: 'seed_nova_team',
 	},
 	{
 		nick: 'seed_orbit',
@@ -45,7 +45,7 @@ export const seedMembers: SeedMember[] = [
 		phone: '+19990000103',
 		fullName: 'Pixel Writer',
 		desc: 'Content and marketing agents tuned for brand voice.',
-		whatsapp: '+19990000103',
+		telegram: 'seed_pixel_studio',
 	},
 	{
 		nick: 'seed_quill',
@@ -69,7 +69,7 @@ export const seedMembers: SeedMember[] = [
 		phone: '+19990000202',
 		fullName: 'Ben Okafor',
 		desc: 'Operations lead at a logistics startup.',
-		whatsapp: '+19990000202',
+		telegram: 'seed_ben_ops',
 	},
 	{
 		nick: 'seed_cara',

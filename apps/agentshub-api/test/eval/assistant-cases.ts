@@ -51,7 +51,7 @@ export const EVAL_CASES: EvalCase[] = [
 	{
 		id: 'm-clinic-en',
 		kind: 'match',
-		question: 'An agent that books patient appointments for my dental clinic over WhatsApp',
+		question: 'An agent that books patient appointments for my dental clinic over Telegram',
 		locale: AssistantLocale.EN,
 		language: 'en',
 		expected: ['clinic-booking'],

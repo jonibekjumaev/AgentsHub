@@ -40,7 +40,7 @@ describe('AuthService', () => {
 				memberNick: 'alice',
 				memberPhone: '+998901234567',
 				memberEmail: 'alice@example.com',
-				memberWhatsapp: '+998901234567',
+				memberTelegram: 'nova_labs',
 				memberPassword: '$2a$10$hash',
 				memberLikes: 5,
 			} as unknown as Member;

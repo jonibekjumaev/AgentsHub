@@ -5,7 +5,7 @@ import { Member } from '../../libs/dto/member/member';
 import type { AuthPayload } from '../../libs/types/common';
 
 /**
- * Field visibility (D-07, D-23, D-42): the only place that decides whether `memberEmail` / `memberWhatsapp`
+ * Field visibility (D-07, D-23, D-42): the only place that decides whether `memberEmail` / `memberTelegram`
  * (signed-in members) and `memberBrowsePrivately` (the member themself) are returned. GraphQL runs these field
  * resolvers for every `Member` in a response (findOne, list `$facet`, `$lookup` memberData), so queries and
  * services don't hide the fields themselves.
@@ -23,8 +23,8 @@ export class MemberContactResolver {
 	}
 
 	@ResolveField(() => String, { nullable: true })
-	public async memberWhatsapp(@Parent() member: Member, @Context('req') req: Request): Promise<string | null> {
-		return (await this.getViewer(req)) ? (member.memberWhatsapp ?? null) : null;
+	public async memberTelegram(@Parent() member: Member, @Context('req') req: Request): Promise<string | null> {
+		return (await this.getViewer(req)) ? (member.memberTelegram ?? null) : null;
 	}
 
 	/** A personal setting: other members (and guests) get null, so nobody can tell who browses privately */
