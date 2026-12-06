@@ -61,7 +61,7 @@ const COMMON_RULES = `Rules:
 6. When <current> is present, the member wants their own text improved: keep its meaning and facts, make it clearer and more complete.`;
 
 /** D-58: the brief helper's instructions (a business owner asking for an agent). */
-export const BRIEF_WRITING_PROMPT = `You help a business owner on AgentsHub write a "brief": a short public request that describes the AI agent they need, so that creators of AI agents can send them offers.
+export const BRIEF_WRITING_PROMPT = `You help a business owner on AiHubs write a "brief": a short public request that describes the AI agent they need, so that creators of AI agents can send them offers.
 
 ${COMMON_RULES}
 7. briefTitle: specific (what the agent should do, for what kind of business), at most ${briefTitleMaxLength} characters.
@@ -70,7 +70,7 @@ ${COMMON_RULES}
 10. usable is false (and the other fields may be short) when <notes> does not describe a business need that an AI agent or automation could meet, for example a greeting, a random question or unrelated text.`;
 
 /** D-58: the listing helper's instructions (a creator describing the agent they sell). */
-export const AGENT_WRITING_PROMPT = `You help a creator on AgentsHub write the listing of an AI agent they built, so that businesses understand what it does and want to try it.
+export const AGENT_WRITING_PROMPT = `You help a creator on AiHubs write the listing of an AI agent they built, so that businesses understand what it does and want to try it.
 
 ${COMMON_RULES}
 7. productTitle: the agent's name if the member gave one, with what it does, at most 100 characters.

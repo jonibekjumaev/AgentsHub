@@ -70,7 +70,9 @@ Removed from Nestar: `memberAddress`, `memberProperties`.
 | productStatus | enum ProductStatus | NN | | default `ACTIVE` |
 | productPricing | enum ProductPricing | NN | | |
 | productTitle | string | NN | | |
-| productPrice | double | | | conditional, see D-03 |
+| productPrice | double | | | conditional, see D-03; in `productCurrency` |
+| productCurrency | enum Currency | NN | | `USD` (default) or `UZS`; UZS whole numbers only (D-65) |
+| productPriceUsd | double | | | D-65: the price in USD (UZS at the bank rate), for the filter and sort; missing with no price or no rate |
 | productDemoUrl | string | | | must be a valid http(s) URL, max 500 characters |
 | productTags | string[] | | | free tags, e.g. "telegram", "crm"; max 10, 1–30 characters each; saved trimmed, lowercased and without duplicates |
 | productViews | int | NN | | default 0 |
@@ -113,7 +115,9 @@ Suggested indexes:
 | briefStatus | enum BriefStatus | NN | | default `OPEN` |
 | briefTitle | string | NN | | |
 | briefContent | string | NN | | business need described in plain words |
-| briefBudget | double | | | see D-04 |
+| briefBudget | double | | | see D-04; in `briefCurrency` |
+| briefCurrency | enum Currency | NN | | `USD` (default) or `UZS` (D-65) |
+| briefBudgetUsd | double | | | D-65: the budget in USD, for the sort and `budgetTotal` |
 | briefDeadline | date | | | see D-05 |
 | briefViews | int | NN | | default 0 |
 | briefComments | int | NN | | default 0 |
@@ -237,7 +241,8 @@ A creator's offer on a brief. One document per creator and brief for its whole l
 | productId | ObjectId | | FK → products | optional, one of the creator's `ACTIVE` agents |
 | offerStatus | enum OfferStatus | NN | | default `PENDING` |
 | offerCloseReason | enum OfferCloseReason | | | `BRIEF_CLOSED` when the brief closed it |
-| offerPrice | double | NN | | USD, > 0 |
+| offerPrice | double | NN | | > 0, in `offerCurrency` |
+| offerCurrency | enum Currency | NN | | `USD` (default) or `UZS` (D-65) |
 | offerDeliveryDays | int | NN | | 1–365 |
 | offerMessage | string | NN | | 20–2000 characters |
 | sentAt | date | NN | | first sent, or last re-sent; lists sort by it |
@@ -363,6 +368,18 @@ Daily counters of the AI assistant's limits. One document per UTC day and key.
 
 Indexes: TTL `{ expiresAt: 1 }` (expireAfterSeconds 0). A counter goes up with one `findOneAndUpdate` filtered on `count < limit` with upsert: at the limit the insert of the same `_id` is refused (E11000), which reads as "used up".
 
+### exchangeRates (new, D-65)
+
+| Field | Type | NN | Key | Notes |
+|---|---|---|---|---|
+| _id | ObjectId | NN | PK | |
+| pair | string | NN | unique | `USD_UZS` |
+| rate | double | NN | | soʻm per 1 USD, from the Central Bank of Uzbekistan, 1 000–100 000 |
+| rateDate | string | NN | | the bank's date for the rate (YYYY-MM-DD) |
+| createdAt, updatedAt | date | NN | | |
+
+Written only by the batch (daily 06:15 UTC); the API reads it, cached for 10 minutes.
+
 ### Not included in the MVP
 
 `auths`, `boconfigs` and `mobilemessages` from the Nestar PDF are left out.
@@ -378,6 +395,7 @@ Indexes: TTL `{ expiresAt: 1 }` (expireAfterSeconds 0). A counter goes up with o
 | ProductPricing | `FREE`, `ONE_TIME`, `SUBSCRIPTION`, `CUSTOM` | products.productPricing |
 | ProductStatus | `ACTIVE`, `PAUSED`, `DELETE` | products.productStatus |
 | BriefStatus | `OPEN`, `CLOSED`, `DELETE` | briefs.briefStatus |
+| Currency | `USD`, `UZS` | products.productCurrency, briefs.briefCurrency, offers.offerCurrency (D-65) |
 | BriefBudgetType | `FIXED`, `OPEN_TO_OFFERS` | GraphQL only, not stored: the brief filter and counts (D-44); `FIXED` = `briefBudget` is set |
 | LikeGroup | `MEMBER`, `PRODUCT`, `ARTICLE` | likes.likeGroup |
 | ViewGroup | `MEMBER`, `PRODUCT`, `BRIEF`, `ARTICLE` | views.viewGroup |
@@ -416,7 +434,7 @@ All other enums (MemberStatus, MemberAuthType, article and notice enums, Notific
 1. Only `CREATOR` members can create, update or delete Products.
 2. Only `USER` members can create, update, close or delete Briefs.
 3. `memberEmail` and `memberTelegram` are returned only to authenticated requests.
-4. `productPrice` follows D-03, `briefBudget` follows D-04, and `briefDeadline` follows D-05 in `docs/decisions.md`.
+4. `productPrice` follows D-03 and D-65, `briefBudget` follows D-04 and D-65, and `briefDeadline` follows D-05 in `docs/decisions.md`.
 5. Counters (`memberProducts`, `productLikes`, `briefViews`, …) change only through service methods, never directly from client input.
 6. Filter counts (`getProductFacets`, D-43) use the same match rules as `getProducts` over `ACTIVE` products; each group (category, pricing) is counted without its own filter.
 7. A brief is past its deadline when `briefDeadline <= now`; it stays `OPEN` (D-44). Brief counts (`getBriefFacets`) follow rule 6 for category, budget type and status; the "open now" badge (`getOpenBriefStats`) counts `OPEN` briefs not past their deadline.

@@ -1,5 +1,6 @@
 import { AgentCategory } from '../../apps/agentshub-api/src/libs/enums/agent-category.enum';
 import { BoardArticleCategory } from '../../apps/agentshub-api/src/libs/enums/board-article.enum';
+import { Currency } from '../../apps/agentshub-api/src/libs/enums/currency.enum';
 import { BriefStatus } from '../../apps/agentshub-api/src/libs/enums/brief.enum';
 import { MemberType } from '../../apps/agentshub-api/src/libs/enums/member.enum';
 import { ProductPricing, ProductStatus } from '../../apps/agentshub-api/src/libs/enums/product.enum';
@@ -90,6 +91,7 @@ export interface SeedProduct {
 	category: AgentCategory;
 	pricing: ProductPricing;
 	price?: number; // only ONE_TIME / SUBSCRIPTION (D-03)
+	currency?: Currency; // USD when left out (D-65); whole numbers for UZS
 	title: string;
 	desc: string;
 	tags: string[];
@@ -157,7 +159,8 @@ export const seedProducts: SeedProduct[] = [
 		creator: 'seed_pixel',
 		category: AgentCategory.CONTENT,
 		pricing: ProductPricing.SUBSCRIPTION,
-		price: 29,
+		price: 350_000,
+		currency: Currency.UZS,
 		title: 'Blog Drafter',
 		desc: 'Turns an outline and a few links into an on-brand blog draft ready for editing.',
 		tags: ['content', 'blog', 'seo'],
@@ -167,7 +170,8 @@ export const seedProducts: SeedProduct[] = [
 		creator: 'seed_pixel',
 		category: AgentCategory.MARKETING,
 		pricing: ProductPricing.ONE_TIME,
-		price: 79,
+		price: 950_000,
+		currency: Currency.UZS,
 		title: 'Ad Copy Studio',
 		desc: 'Writes and A/B-tests ad copy variants for search and social campaigns.',
 		tags: ['marketing', 'ads', 'copywriting'],
@@ -215,6 +219,7 @@ export interface SeedBrief {
 	title: string;
 	content: string;
 	budget?: number; // leave out for "open to offers" (D-04)
+	currency?: Currency; // USD when left out (D-65); whole numbers for UZS
 	deadlineInDays?: number; // days after the seed run, so the deadline is always in the future (D-05)
 	status?: BriefStatus.CLOSED | BriefStatus.DELETE; // set through updateBrief after create (D-30)
 }
@@ -240,7 +245,8 @@ export const seedBriefs: SeedBrief[] = [
 		category: AgentCategory.AUTOMATION,
 		title: 'Shipment status updates in Slack',
 		content: 'Pull shipment events from our carrier APIs and post short status updates to the right Slack channel.',
-		budget: 1200,
+		budget: 15_000_000,
+		currency: Currency.UZS,
 	},
 	{
 		owner: 'seed_ben',
@@ -254,7 +260,8 @@ export const seedBriefs: SeedBrief[] = [
 		category: AgentCategory.AUTOMATION,
 		title: 'Driver timesheet parser',
 		content: 'Read scanned driver timesheets and fill our payroll sheet. We already found a creator for this one.',
-		budget: 300,
+		budget: 3_600_000,
+		currency: Currency.UZS,
 		deadlineInDays: 45,
 		status: BriefStatus.CLOSED,
 	},

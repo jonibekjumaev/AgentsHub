@@ -46,6 +46,9 @@ import { EmbeddingKind, EmbeddingStatus } from '../../libs/enums/embedding.enum'
 import { EmbeddingQueue } from '../embedding/embedding-queue';
 import { HybridSearchService } from '../embedding/hybrid-search.service';
 import { productTextKeys } from '../embedding/embedding-text';
+import { Currency } from '../../libs/enums/currency.enum';
+import { checkCurrencyAmount, toUsd } from '../../libs/money';
+import { ExchangeRateService } from '../exchange-rate/exchange-rate.service';
 import { findInjectionSignals } from '../../libs/prompt-injection';
 
 type FacetRow = { _id: string; count: number };
@@ -87,12 +90,18 @@ export class ProductService {
 		private likeService: LikeService,
 		private embeddingQueue: EmbeddingQueue,
 		private hybridSearch: HybridSearchService,
+		private exchangeRate: ExchangeRateService,
 	) {}
 
 	public async createProduct(input: ProductInput): Promise<Product> {
 		if (input.productTags) input.productTags = normalizeTags(input.productTags);
 		this.checkPricingRule(input.productPricing, input.productPrice);
 		if (input.productPrice === null) delete input.productPrice; // FREE / CUSTOM: no price is stored (D-03)
+		// D-65: the currency it was written in, and its USD value for the price filter and sorting
+		input.productCurrency = input.productCurrency ?? Currency.USD;
+		checkCurrencyAmount(input.productPrice, input.productCurrency);
+		const productPriceUsd = toUsd(input.productPrice, input.productCurrency, await this.exchangeRate.usdUzs());
+		if (productPriceUsd !== null) Object.assign(input, { productPriceUsd });
 		// D-55: text that speaks to an AI keeps the product out of the assistant until an admin reviews it
 		const signals = findInjectionSignals([input.productTitle, input.productDesc, ...(input.productTags ?? [])]);
 		let result: HydratedDocument<Product>;
@@ -262,7 +271,8 @@ export class ProductService {
 				? pricingList.filter((pricing) => paidProductPricings.includes(pricing))
 				: paidProductPricings;
 			match.productPricing = { $in: pricings };
-			match.productPrice = { $gte: pricesRange.start, $lte: pricesRange.end };
+			// D-65: in USD, so a UZS price is compared at the Central Bank rate
+			match.productPriceUsd = { $gte: pricesRange.start, $lte: pricesRange.end };
 		}
 
 		if (tagList?.length) match.productTags = { $all: normalizeTags(tagList) };
@@ -276,7 +286,8 @@ export class ProductService {
 
 	/**
 	 * The $sort stages of the product lists. Ties are broken by the newest _id, so skip/limit pages stay stable.
-	 * Sorting by productPrice puts products without a price (FREE / CUSTOM, D-03) last in both directions.
+	 * Sorting by productPrice compares the USD value (D-65) and puts products without one (FREE / CUSTOM, D-03, or UZS
+	 * before the first rate) last in both directions.
 	 * D-52/D-53: `relevance` (the default when there is a ranked search) puts title matches first, then the hybrid
 	 * order; without a ranked search it is createdAt.
 	 */
@@ -289,8 +300,8 @@ export class ProductService {
 		if (sort === undefined || sort === 'relevance') sort = 'createdAt';
 		if (sort === 'productPrice') {
 			return [
-				{ $addFields: { _hasPrice: { $cond: [{ $isNumber: '$productPrice' }, 1, 0] } } },
-				{ $sort: { _hasPrice: -1, productPrice: direction, _id: -1 } },
+				{ $addFields: { _hasPrice: { $cond: [{ $isNumber: '$productPriceUsd' }, 1, 0] } } },
+				{ $sort: { _hasPrice: -1, productPriceUsd: direction, _id: -1 } },
 				{ $unset: '_hasPrice' },
 			];
 		}
@@ -471,14 +482,16 @@ export class ProductService {
 
 		const stored = await this.productModel
 			.findOne({ ...search, productStatus: { $ne: ProductStatus.DELETE } })
-			.select('productStatus productPricing productPrice productTitle productDesc productTags productFlagStatus')
+			.select(
+				'productStatus productPricing productPrice productCurrency productTitle productDesc productTags productFlagStatus',
+			)
 			.lean()
 			.exec();
 		if (!stored) throw new NotFoundException(Message.UPDATE_FAILED);
 
 		const isDeleting = this.checkStatusChange(stored.productStatus, input.productStatus);
 		if (isDeleting) input.deletedAt = moment().toDate();
-		const update = this.shapePricingUpdate(stored, input);
+		const update = await this.shapePricingUpdate(stored, input);
 		// D-52: a text change makes the vector stale at once (the reconcile job sees it even if the sync below is lost)
 		const textChanged = productTextKeys.some((key) => input[key] !== undefined);
 		if (textChanged) Object.assign(update, { embeddingStatus: EmbeddingStatus.PENDING, embeddingAttempts: 0 });
@@ -537,11 +550,12 @@ export class ProductService {
 	/**
 	 * Checks D-03 on the final pricing/price of an update (stored values merged with the input) and returns the update.
 	 * A price left out is kept, except that switching to FREE / CUSTOM clears it; no price is stored as $unset, not null.
+	 * D-65: the final price in the final currency gets its USD value again (whole numbers for UZS).
 	 */
-	private shapePricingUpdate(
-		stored: Pick<Product, 'productPricing' | 'productPrice'>,
+	private async shapePricingUpdate(
+		stored: Pick<Product, 'productPricing' | 'productPrice' | 'productCurrency'>,
 		input: ProductUpdate,
-	): UpdateQuery<Product> {
+	): Promise<UpdateQuery<Product>> {
 		const finalPricing = input.productPricing ?? stored.productPricing;
 		const isPaid = paidProductPricings.includes(finalPricing);
 		let finalPrice: number | null | undefined;
@@ -550,11 +564,18 @@ export class ProductService {
 
 		this.checkPricingRule(finalPricing, finalPrice);
 
+		const finalCurrency = input.productCurrency ?? stored.productCurrency ?? Currency.USD;
+		checkCurrencyAmount(finalPrice, finalCurrency);
+
 		const update: UpdateQuery<Product> = { ...input };
 		if (finalPrice === null || finalPrice === undefined) {
 			delete update.productPrice;
-			update.$unset = { productPrice: 1 };
+			update.$unset = { productPrice: 1, productPriceUsd: 1 };
+			return update;
 		}
+		const productPriceUsd = toUsd(finalPrice, finalCurrency, await this.exchangeRate.usdUzs());
+		if (productPriceUsd === null) update.$unset = { productPriceUsd: 1 };
+		else update.productPriceUsd = productPriceUsd;
 		return update;
 	}
 }

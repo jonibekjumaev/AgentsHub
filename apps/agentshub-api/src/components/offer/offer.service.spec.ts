@@ -11,6 +11,7 @@ import { BriefStatus } from '../../libs/enums/brief.enum';
 import { MemberType } from '../../libs/enums/member.enum';
 import { ProductStatus } from '../../libs/enums/product.enum';
 import { Message } from '../../libs/enums/common.enum';
+import { Currency } from '../../libs/enums/currency.enum';
 import { NotificationType } from '../../libs/enums/notification.enum';
 import { OfferInput } from '../../libs/dto/offer/offer.input';
 import { MemberService } from '../member/member.service';
@@ -122,6 +123,7 @@ describe('OfferService (D-48)', () => {
 					userId: ownerId,
 					offerStatus: PENDING,
 					offerPrice: 300,
+					offerCurrency: 'USD', // D-65: USD when left out
 					offerDeliveryDays: 7,
 					offerMessage: 'I built three support bots like this one.',
 					sentAt: NOW,
@@ -308,6 +310,21 @@ describe('OfferService (D-48)', () => {
 				$set: { offerPrice: 250, offerMessage: 'A shorter pitch, still long enough.', expiresAt: IN_14_DAYS },
 			});
 			expect(briefOffersChanges()).toEqual([]);
+		});
+
+		it('takes a new currency, and refuses a fractional price in UZS (D-65)', async () => {
+			offerModel.resolve('findOne', storedOffer()).resolve('findOneAndUpdate', storedOffer());
+			await service.updateOffer(creatorId, { _id: offerId, offerPrice: 3_000_000, offerCurrency: Currency.UZS });
+			expect(offerModel.findOneAndUpdate.mock.calls[0][1]).toMatchObject({
+				$set: { offerPrice: 3_000_000, offerCurrency: 'UZS' },
+			});
+
+			offerModel.resolve('findOne', storedOffer({ offerCurrency: Currency.UZS }));
+			await expectHttpError(
+				service.updateOffer(creatorId, { _id: offerId, offerPrice: 250.5 }),
+				BadRequestException,
+				Message.UZS_WHOLE_NUMBER,
+			);
 		});
 
 		it('productId null detaches the agent', async () => {

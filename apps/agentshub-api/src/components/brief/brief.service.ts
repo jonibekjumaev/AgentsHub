@@ -37,6 +37,9 @@ import { MemberType } from '../../libs/enums/member.enum';
 import { OrdinaryInquiry } from '../../libs/dto/common.input';
 import { EmbeddingKind, EmbeddingStatus } from '../../libs/enums/embedding.enum';
 import { EmbeddingQueue } from '../embedding/embedding-queue';
+import { ExchangeRateService } from '../exchange-rate/exchange-rate.service';
+import { Currency } from '../../libs/enums/currency.enum';
+import { checkCurrencyAmount, toUsd } from '../../libs/money';
 import { HybridSearchService } from '../embedding/hybrid-search.service';
 import { briefTextKeys } from '../embedding/embedding-text';
 import { relevanceSortStages } from '../product/product.service';
@@ -65,6 +68,7 @@ export class BriefService {
 		private inviteService: InviteService,
 		private embeddingQueue: EmbeddingQueue,
 		private hybridSearch: HybridSearchService,
+		private exchangeRate: ExchangeRateService,
 	) {}
 
 	public async createBrief(input: BriefInput): Promise<Brief> {
@@ -73,6 +77,11 @@ export class BriefService {
 		// no budget / deadline is stored as a missing field, not null (D-04, D-05)
 		if (input.briefBudget === null) delete input.briefBudget;
 		if (input.briefDeadline === null) delete input.briefDeadline;
+		// D-65: the currency it was written in, and its USD value for budget sorting and the open-budget total
+		input.briefCurrency = input.briefCurrency ?? Currency.USD;
+		checkCurrencyAmount(input.briefBudget, input.briefCurrency);
+		const briefBudgetUsd = toUsd(input.briefBudget, input.briefCurrency, await this.exchangeRate.usdUzs());
+		if (briefBudgetUsd !== null) Object.assign(input, { briefBudgetUsd });
 		let result: HydratedDocument<Brief>;
 		try {
 			result = await this.briefModel.create(input);
@@ -221,13 +230,14 @@ export class BriefService {
 	/**
 	 * D-44: the /briefs live badge, over the whole site (no filters): OPEN briefs whose deadline has not passed, and the
 	 * sum of their fixed budgets (open-to-offers briefs add nothing). Both numbers come from the same briefs.
+	 * D-65: the sum is in USD (UZS budgets at the Central Bank rate; one without a USD value yet adds nothing).
 	 */
 	public async getOpenBriefStats(): Promise<OpenBriefStats> {
 		const result = await this.briefModel
 			.aggregate<{ openNow: number; budgetTotal: number }>([
 				{ $match: { briefStatus: BriefStatus.OPEN, ...notPastDeadline(new Date()) } },
 				// $sum skips briefs without a briefBudget (D-04)
-				{ $group: { _id: null, openNow: { $sum: 1 }, budgetTotal: { $sum: '$briefBudget' } } },
+				{ $group: { _id: null, openNow: { $sum: 1 }, budgetTotal: { $sum: '$briefBudgetUsd' } } },
 			])
 			.exec();
 		const stats = result[0];
@@ -382,7 +392,7 @@ export class BriefService {
 	/**
 	 * The $sort stages of the brief lists. Ties are broken by the newest _id, so skip/limit pages stay stable. Sorting
 	 * by briefBudget or briefDeadline puts briefs without one ("open to offers" / no date, D-04, D-05) last in both
-	 * directions.
+	 * directions. briefBudget compares the USD value (D-65).
 	 *
 	 * D-44: briefComments ("most discussed") breaks ties by briefViews. briefDeadline ASC ("deadline soonest") lists the
 	 * upcoming deadlines first (soonest first), then the passed ones (most recently passed first), then briefs without
@@ -422,13 +432,14 @@ export class BriefService {
 			];
 		}
 		const hasValue: T = {
-			briefBudget: { $isNumber: '$briefBudget' },
+			briefBudget: { $isNumber: '$briefBudgetUsd' },
 			briefDeadline: { $eq: [{ $type: '$briefDeadline' }, 'date'] },
 		};
+		const sortField = sort === 'briefBudget' ? 'briefBudgetUsd' : sort;
 		if (hasValue[sort]) {
 			return [
 				{ $addFields: { _hasValue: { $cond: [hasValue[sort], 1, 0] } } },
-				{ $sort: { _hasValue: -1, [sort]: direction, _id: -1 } },
+				{ $sort: { _hasValue: -1, [sortField]: direction, _id: -1 } },
 				{ $unset: '_hasValue' },
 			];
 		}
@@ -491,7 +502,7 @@ export class BriefService {
 	private async applyBriefUpdate(search: T, input: BriefUpdate): Promise<Brief> {
 		const stored = await this.briefModel
 			.findOne({ ...search, briefStatus: { $ne: BriefStatus.DELETE } })
-			.select('briefStatus briefDeadline')
+			.select('briefStatus briefDeadline briefBudget briefCurrency')
 			.lean()
 			.exec();
 		if (!stored) throw new NotFoundException(Message.UPDATE_FAILED);
@@ -514,6 +525,15 @@ export class BriefService {
 		if (input.briefDeadline === null) {
 			delete update.briefDeadline;
 			unset.briefDeadline = 1;
+		}
+		// D-65: the final budget in the final currency gets its USD value again (whole numbers for UZS)
+		if (input.briefBudget !== undefined || input.briefCurrency !== undefined) {
+			const finalBudget = input.briefBudget !== undefined ? input.briefBudget : stored.briefBudget;
+			const finalCurrency = input.briefCurrency ?? stored.briefCurrency ?? Currency.USD;
+			checkCurrencyAmount(finalBudget, finalCurrency);
+			const briefBudgetUsd = toUsd(finalBudget, finalCurrency, await this.exchangeRate.usdUzs());
+			if (briefBudgetUsd === null) unset.briefBudgetUsd = 1;
+			else update.briefBudgetUsd = briefBudgetUsd;
 		}
 		if (nextStatus === BriefStatus.CLOSED) update.closedAt = moment().toDate();
 		if (nextStatus === BriefStatus.OPEN) unset.closedAt = 1;

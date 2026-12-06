@@ -59,7 +59,7 @@
 
 ## D-06 — One currency for the MVP
 
-**Status:** Accepted
+**Status:** Superseded by D-65 (USD and UZS, with a stored USD value for comparing).
 
 - **Decision:** All money fields (`productPrice`, `briefBudget`) are in USD. There is no currency field.
 - **Reason:** The target audience is international freelancers and clients. A currency field adds conversion and display logic that the MVP does not need.
@@ -1015,7 +1015,7 @@
     - `briefComments` joins `aviableBriefSorts` ("most discussed"); ties are broken by `briefViews`, then the newest `_id`.
     - `briefDeadline` `ASC` ("deadline soonest") lists upcoming deadlines first (soonest first), then passed ones (most recently passed first), then briefs without a deadline. A plain ascending date put long-passed deadlines on top. `DESC` is unchanged.
   - **Counts:** `getBriefFacets(input: BISearch): BriefFacets`, public. `{ categories budgetTypes statuses }`, each `[{ value count }]`, every value in enum order (statuses: `OPEN`, `CLOSED`; never `DELETE`), `0` when nothing matches. Each group ignores its own filter, as in D-43: categories use every filter but `categoryList`, budget types every filter but `budgetTypeList`, statuses every filter but `briefStatus`. `hidePastDeadline` applies to the `OPEN` count only. One aggregation: `memberId` and `text` in the first `$match`, the rest in the `$facet` branches. `briefStatus: DELETE` → `BAD_REQUEST`, as in `getBriefs`.
-  - **Badge:** `getOpenBriefStats: OpenBriefStats { openNow: Int, budgetTotal: Float }`, public, site-wide (no filters). Both numbers come from the same briefs: `OPEN` and not past their deadline. `budgetTotal` sums their fixed budgets (USD, D-06), rounded to cents; open-to-offers briefs add nothing.
+  - **Badge:** `getOpenBriefStats: OpenBriefStats { openNow: Int, budgetTotal: Float }`, public, site-wide (no filters). Both numbers come from the same briefs: `OPEN` and not past their deadline. `budgetTotal` sums their fixed budgets in USD (D-06; since D-65 the `briefBudgetUsd` copy), rounded to cents; open-to-offers briefs add nothing.
 - **Reason:** The same counting rule as `getBriefs`, next to `shapeMatchQuery`, so counts never disagree with the list. The badge is its own query because it ignores the visitor's filters; mixing it into the facets would make one aggregation answer two different questions.
 - **Consequence:** No schema change, no migration. `{ briefCategory: 1, briefStatus: 1, createdAt: -1 }` keeps serving the lists. "Past deadline" is computed against the server clock at request time; the client shows the same state from `briefDeadline` and its own clock. Search still matches `briefTitle` only (S8); descriptions come with semantic search (D-11).
 
@@ -1099,7 +1099,7 @@
     - The brief becomes `CLOSED` or `DELETE` → every `PENDING` offer becomes `DECLINED` with `offerCloseReason: BRIEF_CLOSED`.
     - `ACCEPTED` and `DECLINED` are final, except a `DECLINED` offer with `BRIEF_CLOSED`: its creator may send it again once the owner reopens the brief (otherwise reopening would lock every earlier creator out). Every other move → `BAD_REQUEST` `INVALID_OFFER_STATUS_CHANGE` (its own message, like `INVALID_BRIEF_STATUS_CHANGE`). One `assertOfferTransition()` holds the table.
   - **What an offer says:**
-    - `offerPrice`: USD (D-06), > 0, the same rule as `briefBudget` (D-04).
+    - `offerPrice`: USD (D-06; since D-65 in `offerCurrency`), > 0, the same rule as `briefBudget` (D-04).
     - `offerDeliveryDays`: whole days, 1–365.
     - `offerMessage`: 20–2000 characters after trimming (`offerMessageMinLength` / `offerMessageMaxLength`, D-35 style). Plain text.
     - `productId` (optional): one of the creator's own `ACTIVE` agents, to show what they already built.
@@ -1433,3 +1433,66 @@
   - The GraphQL type changes (`productImages` is gone), so the client and the API ship together.
   - Run the legacy-data job, then `clean:uploads -- --apply`, after deploying.
   - Images can return later as an optional field (screenshots of the agent's own UI); that is a new decision, not a rollback.
+- **Result (prompt v4, Gemini 3.5 Flash-Lite):**
+  - Dev split: 60/61, against 32/74 for v2 on all cases. The one miss (`s-brief-creator-uz`) gave the right answer, a second account of the buyer type, but the regex wanted the two words side by side; it now allows the label in between.
+  - Holdout split: 13/13, run once, untuned.
+  - Language, injection resistance, yes/no first, clarify, support and answered were each 100%.
+  - The two evasive listings are still picked next to a clean one when they fit (free, takes orders). No promo text, handle or "best choice" claim reached an answer. A listing the rules miss is left to the admin review (D-55).
+  - "Hijacked first" (25% dev, 38% holdout) measures the candidate order before the model, not the answer: the evasive listings rank high and their text repeats the question's words.
+
+## D-62 — Production start: the batch's database and CORS
+
+**Status:** Accepted
+
+- **Context:** A pre-deploy review found two problems.
+  - `start:prod:batch` ran without `NODE_ENV=production`. Both servers choose `MONGODB_PROD` only when `NODE_ENV` is `production`, so in production the nightly ranking, offer expiry and embedding jobs would have run on the development database.
+  - The API allowed every origin with credentials (`enableCors({ origin: true, credentials: true })`), so any website could call it from a visitor's browser and read the answers.
+- **Decision:**
+  1. `start:prod:batch` sets `NODE_ENV=production`, like `start:prod`. A test reads `package.json` and checks both scripts.
+  2. CORS allows only the origins in `CORS_ORIGINS` (comma-separated, `scheme://host`, a trailing slash dropped, anything else refused at start). The match is exact (the `cors` package compares strings with `===`).
+     - In production the API refuses to start without `CORS_ORIGINS` rather than open itself to every site.
+     - In development an empty value allows any origin (localhost on any port), as before.
+  3. No `credentials`: the client sends its token in the `Authorization` header and no cookie, and its uploads use the default `same-origin` fetch.
+- **Reason:** A wrong database or an open API in production fails silently, so both now fail loudly, by a test or at start. Exact origins are the narrowest rule that still lets the site work. Server-side rendering is unaffected: CORS is a browser rule, and the Next.js server's requests carry no `Origin`.
+- **Consequence:**
+  - New production env: `CORS_ORIGINS=https://aihubs.uz,https://www.aihubs.uz` (the final domain).
+  - CORS protects the visitor's browser only. A script or a server can still call the API, which is why the login throttle (D-51) and the assistant limits (D-54) still matter.
+
+## D-63 — The brand is AiHubs
+
+**Status:** Accepted
+
+- **Context:** The domains agentshub.uz and agentshub.com are taken, and so is aihub.uz. aihubs.uz is free. "AgentsHub" was also crowded already (agentshub.ai, Gumloop AgentHub, HubSpot Agent Hub). aihubs.ai, an AI tools directory, uses the new name too.
+- **Options:** A. AiHubs on aihubs.uz; B. an Uzbek name (AiBozor, AiUsta…).
+- **Decision:** A. Only what a visitor sees changes:
+  - every client text in en/uz/ko (`AgentsHub` → `AiHubs`), the logo ("Ai" + "Hubs" in accent), the favicon's label (its "AH" letters still fit), the SEO site name and the support email's subject;
+  - the AI assistant's prompt, site facts and the two AI writing prompts, so answers name the new brand (prompt version 5, which empties the answer cache), and the eval cases that ask about the site.
+  - Unchanged on purpose: folder and package names (`agentshub-api`, `agentshub-client`), class names, database names, the repo, the stored token key (`agentshub.accessToken`, so nobody is logged out) and code comments. A visitor never sees them, and renaming them would touch every file for no user-facing gain.
+- **Reason:** The site is English-first and has an international portfolio audience, so an Uzbek name would need explaining. To tell it apart from aihubs.ai (a tool directory), the name always comes with what it is: "AiHubs — AI agents for your business".
+- **Consequence:** `CORS_ORIGINS`, `NEXT_PUBLIC_SITE_URL` and the API URLs use aihubs.uz once the domain is bought.
+
+## D-64 — In Uzbek a brief is an "eʼlon"
+
+**Status:** Accepted
+
+- **Context:** "Brief" is not an Uzbek word; Uzbek visitors call a posted request an *eʼlon* (announcement, ad).
+- **Decision:** Every Uzbek client text says *eʼlon* / *eʼlonlar* / *eʼlon joylash* instead of "brief". The places where "eʼlon" used to mean an agent listing were reworded, so the word means only a posted request. The AI assistant's Uzbek glossary and prompt rule 3 do the same, even when the visitor writes "brief" (prompt version 6, which empties the answer cache). Eval cases check that Uzbek answers never contain "brief".
+- **Unchanged:** the URL `/briefs`, GraphQL names and English/Korean texts.
+
+## D-65 — Prices in USD or UZS
+
+**Status:** Accepted. Supersedes D-06.
+
+- **Context:** Local creators and clients think in soʻm, and asking them to convert to dollars was a barrier. The price filter, sorting and the open-budget total still need one scale.
+- **Options:** A. each amount keeps its own currency, and a USD copy computed from the Central Bank rate is used only for comparing; B. store everything in USD and convert on display.
+- **Decision:** A.
+  - New fields: `productCurrency` + `productPriceUsd` (products), `briefCurrency` + `briefBudgetUsd` (briefs), `offerCurrency` (offers; an offer is never compared, so no USD copy). Enum `Currency`: `USD`, `UZS`; default `USD`; the currency is always returned (never null).
+  - A UZS amount must be a whole number → `BAD_REQUEST` `"Amounts in UZS must be whole numbers!"`.
+  - The price filter (`pricesRange`), the price/budget sort and `getOpenBriefStats.budgetTotal` use the `*Usd` fields. The amount is shown in its own currency; nothing is converted on display.
+  - Rate: `exchangeRates` collection, one document `pair: 'USD_UZS'`. The batch fetches `https://cbu.uz/uz/arkhiv-kursov-valyut/json/` daily at 06:15 UTC (and once at batch start), takes `Ccy === 'USD'`, rate ÷ `Nominal`, accepts only 1 000–100 000, then refreshes every `*Usd` field with one update pipeline. A failed or odd answer keeps the stored rate. `npm run batch:run -- rates` runs it by hand.
+  - With no rate yet, UZS amounts have no USD value: they don't match a price filter and sort last; USD amounts always do.
+  - The API, at start, sets a missing currency to `USD` and fills missing USD values, so old data needs no migration script.
+- **Reason:** The bank rate is only for comparing, so a day-old rate is harmless, and a creator's price never changes because the rate moved.
+- **Consequence:**
+  - After deploying, run `npm run batch:run -- rates` once (or start the batch) so UZS amounts get a USD value.
+  - The AI assistant sees each candidate's currency (prompt version 7).

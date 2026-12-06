@@ -1,4 +1,5 @@
 import { Field, Float, Int, ObjectType } from '@nestjs/graphql';
+import { Currency } from '../../enums/currency.enum';
 import type { ObjectId } from '../../types/common';
 import { ProductFlagStatus, ProductPricing, ProductStatus } from '../../enums/product.enum';
 import { AgentCategory } from '../../enums/agent-category.enum';
@@ -26,6 +27,10 @@ export class Product {
 	// null for FREE and CUSTOM pricing (D-03)
 	@Field(() => Float, { nullable: true })
 	productPrice?: number;
+
+	// D-65: the currency the amount above is written in
+	@Field(() => Currency)
+	productCurrency!: Currency;
 
 	@Field(() => String, { nullable: true })
 	productDemoUrl?: string;

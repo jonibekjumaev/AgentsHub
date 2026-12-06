@@ -9,6 +9,7 @@ import {
 	assistantTagLimit,
 	rankFusionK,
 } from '../../libs/config';
+import { Currency } from '../../libs/enums/currency.enum';
 import { EmbeddingKind } from '../../libs/enums/embedding.enum';
 import { ProductFlagStatus, ProductPricing, ProductStatus } from '../../libs/enums/product.enum';
 import { findInjectionSignals } from '../../libs/prompt-injection';
@@ -27,6 +28,8 @@ export type AssistantCandidate = {
 	category: string;
 	pricing: ProductPricing;
 	price: number | null;
+	/** D-65: the currency of price, as the creator wrote it. */
+	currency: Currency;
 	tags: string[];
 	summary: string;
 	likes: number;
@@ -41,6 +44,7 @@ type CandidateDoc = {
 	productCategory: string;
 	productPricing: ProductPricing;
 	productPrice?: number | null;
+	productCurrency?: Currency;
 	productTags?: string[] | null;
 	productDesc: string;
 	productLikes?: number;
@@ -104,6 +108,7 @@ export class AssistantRetriever {
 					productCategory: 1,
 					productPricing: 1,
 					productPrice: 1,
+					productCurrency: 1,
 					productTags: 1,
 					productDesc: 1,
 					productLikes: 1,
@@ -133,6 +138,7 @@ const toCandidate = (doc: CandidateDoc): AssistantCandidate => ({
 	category: categoryWords(doc.productCategory),
 	pricing: doc.productPricing,
 	price: doc.productPrice ?? null,
+	currency: doc.productCurrency ?? Currency.USD,
 	tags: (doc.productTags ?? []).slice(0, assistantTagLimit),
 	summary: summarize(doc.productDesc),
 	likes: doc.productLikes ?? 0,

@@ -2,8 +2,10 @@ import { Controller, Get, Logger } from '@nestjs/common';
 import { BatchService } from './batch.service';
 import { Cron, Timeout } from '@nestjs/schedule';
 import { EmbeddingSyncService } from '../../agentshub-api/src/components/embedding/embedding-sync.service';
+import { ExchangeRateJob } from './exchange-rate.job';
 import {
 	BATCH_EMBEDDINGS,
+	BATCH_EXCHANGE_RATE,
 	BATCH_EXPIRE_OFFERS,
 	BATCH_NIGHTLY_JOB,
 	BATCH_ROLLBACK,
@@ -20,11 +22,29 @@ export class BatchController {
 	constructor(
 		private readonly batchService: BatchService,
 		private readonly embeddingSync: EmbeddingSyncService,
+		private readonly exchangeRate: ExchangeRateJob,
 	) {}
 
+	/** D-65: also the rate right after start, so a new server does not wait for the first morning run. */
 	@Timeout(1000)
-	handleTimeout() {
+	async handleTimeout() {
 		this.logger.debug('BATCH SERVER READY!');
+		// tests boot the batch too, and must not call the bank
+		if (process.env.NODE_ENV !== 'test') await this.batchExchangeRate();
+	}
+
+	/**
+	 * D-65: the Central Bank's USD → UZS rate, and every UZS amount's USD value at it. The bank publishes the day's rate
+	 * in the morning (Tashkent, UTC+5); 06:15 UTC is after it. A failure keeps the stored rate (ExchangeRateJob).
+	 */
+	@Cron('00 15 06 * * *', { name: BATCH_EXCHANGE_RATE })
+	public async batchExchangeRate() {
+		try {
+			const report = await this.exchangeRate.sync();
+			this.logger.debug(JSON.stringify(report), BATCH_EXCHANGE_RATE);
+		} catch (err) {
+			this.logger.error(err, BATCH_EXCHANGE_RATE);
+		}
 	}
 
 	/** Hammasini bittada yozish xatolikni oldini olish uchun!

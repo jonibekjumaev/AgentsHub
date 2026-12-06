@@ -13,6 +13,8 @@ import { withoutEmbedding } from '../../libs/config';
 import { EmbeddingKind, EmbeddingStatus } from '../../libs/enums/embedding.enum';
 import { createEmbeddingMocks, EmbeddingMocks } from '../../../test/utils/embedding-mock';
 import { EmbeddingQueue } from '../embedding/embedding-queue';
+import { Currency } from '../../libs/enums/currency.enum';
+import { ExchangeRateService } from '../exchange-rate/exchange-rate.service';
 import { HybridSearchService } from '../embedding/hybrid-search.service';
 import { ProductInput } from '../../libs/dto/product/product.input';
 import { ProductUpdate } from '../../libs/dto/product/product.update';
@@ -83,6 +85,7 @@ describe('ProductService', () => {
 				{ provide: LikeService, useValue: likeService },
 				{ provide: EmbeddingQueue, useValue: embedding.embeddingQueue },
 				{ provide: HybridSearchService, useValue: embedding.hybridSearch },
+				{ provide: ExchangeRateService, useValue: { usdUzs: jest.fn().mockResolvedValue(12_000) } },
 			],
 		}).compile();
 		service = moduleRef.get(ProductService);
@@ -104,6 +107,37 @@ describe('ProductService', () => {
 
 		beforeEach(() => {
 			productModel.create.mockImplementation((input: ProductInput) => Promise.resolve({ _id: productId, ...input }));
+		});
+
+		describe('D-65: the currency and the USD value', () => {
+			it('stores USD when no currency is given, with the price as its USD value', async () => {
+				await service.createProduct(productInput({ productPrice: 49 }));
+
+				expect(productModel.create.mock.calls[0][0]).toMatchObject({ productCurrency: 'USD', productPriceUsd: 49 });
+			});
+
+			it('stores a UZS price as written, with its USD value at the rate', async () => {
+				await service.createProduct(productInput({ productPrice: 600_000, productCurrency: Currency.UZS }));
+
+				expect(productModel.create.mock.calls[0][0]).toMatchObject({
+					productPrice: 600_000,
+					productCurrency: 'UZS',
+					productPriceUsd: 50,
+				});
+			});
+
+			it('rejects a UZS price with a fraction: UZS_WHOLE_NUMBER, nothing stored', async () => {
+				const input = productInput({ productPrice: 600_000.5, productCurrency: Currency.UZS });
+
+				await expectHttpError(service.createProduct(input), BadRequestException, Message.UZS_WHOLE_NUMBER);
+				expect(productModel.create).not.toHaveBeenCalled();
+			});
+
+			it('a FREE product has no USD value', async () => {
+				await service.createProduct(productInput({ productPricing: FREE, productPrice: undefined }));
+
+				expect(productModel.create.mock.calls[0][0]).not.toHaveProperty('productPriceUsd');
+			});
 		});
 
 		describe('D-03: the price depends on the pricing', () => {
@@ -313,7 +347,32 @@ describe('ProductService', () => {
 				await runUpdate(stored, { productTitle: 'New title', ...input } as Partial<ProductUpdate>);
 
 				expect(writtenUpdate()).not.toHaveProperty('productPrice');
-				expect(writtenUpdate().$unset).toEqual({ productPrice: 1 });
+				expect(writtenUpdate().$unset).toEqual({ productPrice: 1, productPriceUsd: 1 }); // its USD value goes too (D-65)
+			});
+
+			it('switching the stored USD price to UZS re-checks it and stores its new USD value (D-65)', async () => {
+				await runUpdate(storedProduct({ productCurrency: Currency.USD }), {
+					productCurrency: Currency.UZS,
+					productPrice: 240_000,
+				});
+
+				expect(writtenUpdate()).toMatchObject({ productCurrency: 'UZS', productPrice: 240_000, productPriceUsd: 20 });
+			});
+
+			it('keeping a UZS price but switching to USD makes the same number a USD price (D-65)', async () => {
+				await runUpdate(storedProduct({ productCurrency: Currency.UZS, productPrice: 10 }), {
+					productCurrency: Currency.USD,
+				});
+
+				expect(writtenUpdate()).toMatchObject({ productPriceUsd: 10 });
+			});
+
+			it('a fractional price in a product stored in UZS → UZS_WHOLE_NUMBER (D-65)', async () => {
+				await expectHttpError(
+					runUpdate(storedProduct({ productCurrency: Currency.UZS, productPrice: 600_000 }), { productPrice: 1.5 }),
+					BadRequestException,
+					Message.UZS_WHOLE_NUMBER,
+				);
 			});
 
 			it.each([
@@ -595,7 +654,7 @@ describe('ProductService', () => {
 
 				expect(match()).toMatchObject({
 					productPricing: { $in: [ONE_TIME, SUBSCRIPTION] },
-					productPrice: { $gte: 5, $lte: 50 },
+					productPriceUsd: { $gte: 5, $lte: 50 },
 				});
 			});
 
@@ -623,8 +682,10 @@ describe('ProductService', () => {
 					direction: Direction.ASC,
 				});
 
-				expect(pipeline()[1]).toEqual({ $addFields: { _hasPrice: { $cond: [{ $isNumber: '$productPrice' }, 1, 0] } } });
-				expect(pipeline()[2]).toEqual({ $sort: { _hasPrice: -1, productPrice: Direction.ASC, _id: -1 } });
+				expect(pipeline()[1]).toEqual({
+					$addFields: { _hasPrice: { $cond: [{ $isNumber: '$productPriceUsd' }, 1, 0] } },
+				});
+				expect(pipeline()[2]).toEqual({ $sort: { _hasPrice: -1, productPriceUsd: Direction.ASC, _id: -1 } });
 			});
 		});
 
@@ -700,7 +761,7 @@ describe('ProductService', () => {
 				$match: {
 					productStatus: ACTIVE,
 					productPricing: { $in: [ONE_TIME, SUBSCRIPTION] },
-					productPrice: { $gte: 0, $lte: 300 },
+					productPriceUsd: { $gte: 0, $lte: 300 },
 				},
 			});
 			// The category counts also respect the chosen pricings (only their paid part).

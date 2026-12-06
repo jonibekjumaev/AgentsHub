@@ -8,6 +8,7 @@ import { ViewModule } from '../view/view.module';
 import { MemberModule } from '../member/member.module';
 import { LikeModule } from '../like/like.module';
 import { EmbeddingModule } from '../embedding/embedding.module';
+import { ExchangeRateModule } from '../exchange-rate/exchange-rate.module';
 
 @Module({
 	imports: [
@@ -22,6 +23,7 @@ import { EmbeddingModule } from '../embedding/embedding.module';
 		MemberModule,
 		LikeModule,
 		EmbeddingModule,
+		ExchangeRateModule,
 	],
 
 	providers: [ProductResolver, ProductService],

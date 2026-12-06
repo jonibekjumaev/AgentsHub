@@ -4,6 +4,7 @@ import { AppModule } from './app.module';
 import { configureApp, useUploads } from './app.setup';
 import * as express from 'express';
 import { WsAdapter } from '@nestjs/platform-ws';
+import { corsOrigins } from './libs/config';
 import { registerProcessHandlers } from './libs/process-handlers';
 
 async function bootstrap() {
@@ -15,7 +16,8 @@ async function bootstrap() {
 	const trustProxy = process.env.TRUST_PROXY;
 	if (trustProxy) app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
 	configureApp(app);
-	app.enableCors({ origin: true, credentials: true });
+	// D-62: only the site's own origins in production (CORS_ORIGINS); the token travels in a header, so no credentials
+	app.enableCors({ origin: corsOrigins() });
 
 	useUploads(app);
 	app.use('/uploads', express.static('./uploads'));

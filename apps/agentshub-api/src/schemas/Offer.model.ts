@@ -1,4 +1,5 @@
 import { Schema } from 'mongoose';
+import { Currency } from '../libs/enums/currency.enum';
 import { OfferCloseReason, OfferStatus } from '../libs/enums/offer.enum';
 
 /**
@@ -43,9 +44,17 @@ const OfferSchema = new Schema(
 			enum: OfferCloseReason,
 		},
 
-		// USD (D-06), > 0
+		// > 0, in offerCurrency (D-65)
 		offerPrice: {
 			type: Number,
+			required: true,
+		},
+
+		// D-65: the currency offerPrice is written in, shown as is. Offers are never compared across briefs, so no USD value
+		offerCurrency: {
+			type: String,
+			enum: Currency,
+			default: Currency.USD,
 			required: true,
 		},
 

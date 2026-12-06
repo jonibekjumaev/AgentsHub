@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { Currency } from '../../libs/enums/currency.enum';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { Types } from 'mongoose';
@@ -26,6 +27,7 @@ const candidate = (index: number): AssistantCandidate => ({
 	category: 'customer support',
 	pricing: ProductPricing.FREE,
 	price: null,
+	currency: Currency.USD,
 	tags: [],
 	summary: 'Answers messages.',
 	likes: 0,

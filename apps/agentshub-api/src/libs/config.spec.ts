@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 import {
+	corsOrigins,
 	escapeRegex,
 	excludeDeletedMember,
 	excludeMemberSecrets,
@@ -81,5 +82,30 @@ describe('member lookups (D-38, S16)', () => {
 		expect(unwindKeepingItem('$memberData')).toEqual({
 			$unwind: { path: '$memberData', preserveNullAndEmptyArrays: true },
 		});
+	});
+});
+
+describe('corsOrigins (D-62)', () => {
+	it('allows only the listed origins, trimmed and without a trailing slash', () => {
+		expect(corsOrigins(' https://aihubs.uz/ , https://www.aihubs.uz', true)).toEqual([
+			'https://aihubs.uz',
+			'https://www.aihubs.uz',
+		]);
+	});
+
+	it('allows any origin in development when nothing is set', () => {
+		expect(corsOrigins(undefined, false)).toBe(true);
+		expect(corsOrigins(' , ', false)).toBe(true);
+	});
+
+	it('refuses to start in production without origins, instead of opening the API to every site', () => {
+		expect(() => corsOrigins(undefined, true)).toThrow('CORS_ORIGINS is required in production');
+		expect(() => corsOrigins('', true)).toThrow('CORS_ORIGINS is required in production');
+	});
+
+	it('rejects an entry that is not a bare origin', () => {
+		expect(() => corsOrigins('aihubs.uz', true)).toThrow('not an origin');
+		expect(() => corsOrigins('https://aihubs.uz/app', false)).toThrow('not an origin');
+		expect(() => corsOrigins('*', false)).toThrow('not an origin');
 	});
 });

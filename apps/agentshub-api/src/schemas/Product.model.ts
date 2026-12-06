@@ -1,4 +1,5 @@
 import { Schema } from 'mongoose';
+import { Currency } from '../libs/enums/currency.enum';
 import { EmbeddingStatus } from '../libs/enums/embedding.enum';
 import { ProductFlagStatus, ProductPricing, ProductStatus } from '../libs/enums/product.enum';
 import { AgentCategory } from '../libs/enums/agent-category.enum';
@@ -30,6 +31,20 @@ const ProductSchema = new Schema(
 
 		// conditional on productPricing (D-03); the rule is checked in ProductService, not here
 		productPrice: {
+			type: Number,
+		},
+
+		// D-65: the currency productPrice is written in, shown as is
+		productCurrency: {
+			type: String,
+			enum: Currency,
+			default: Currency.USD,
+			required: true,
+		},
+
+		// D-65: productPrice in USD (UZS at the Central Bank rate), only for the price filter and sorting; no price, or
+		// UZS before there is a rate: absent. Set by ProductService and refreshed by the batch's rate job
+		productPriceUsd: {
 			type: Number,
 		},
 

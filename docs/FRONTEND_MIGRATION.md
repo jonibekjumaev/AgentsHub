@@ -165,7 +165,9 @@ All list queries take `{ page, limit, sort?, direction?, search }`:
 
 ### 1.6 Money, images, dates
 
-- **Money:** all prices and budgets are **USD**, with no currency field (D-06). `SUBSCRIPTION` product prices are **per month**. Show `$49 / month` for subscriptions, `$49` for one-time.
+- **Money (D-65):** every amount has a currency, `USD` or `UZS`: `productCurrency`, `briefCurrency`, `offerCurrency` (enum `Currency`, never null, default `USD`). Show the amount in its own currency (`$49`, `590 000 soʻm`); never convert on display. `SUBSCRIPTION` product prices are **per month** (`$49 / month`).
+  - A UZS amount must be a whole number → `BAD_REQUEST` `"Amounts in UZS must be whole numbers!"`.
+  - The price filter (`pricesRange`), the price/budget sort and `budgetTotal` are in **USD**: UZS amounts are compared at the Central Bank rate. Say so next to the filter.
 - **Images:**
   - Upload with `imageUploader(file, target)` / `imagesUploader(files, target)` (logged-in only). `target` is `"member"` or `"article"`; `"product"` (agents have no images since D-61) and the old `"property"` → `BAD_REQUEST`.
   - Only `jpg`, `jpeg`, `png` (`"Please provide jpg, jpeg or png images!"`). Max 10 MB (`BAD_REQUEST` `"Image must be at most 10 MB!"`, D-36, D-41), max 10 files per request. A file that is not a readable image → `BAD_REQUEST` `"The file is not a readable image!"`; over 50 megapixels → `BAD_REQUEST` `"Image must be at most 50 megapixels!"` (D-41). Every user mistake is `BAD_REQUEST`; only a server fault is `INTERNAL_SERVER_ERROR` `Upload failed!`. `imagesUploader` adds ` (file N: name)` to the message.
@@ -472,7 +474,7 @@ On update:
 - Switching to `FREE` / `CUSTOM` **without** sending a price clears the stored price automatically. Sending a price with them is an error.
 - Switching to `ONE_TIME` / `SUBSCRIPTION` needs a price, unless one is already stored.
 
-**Form logic:** show the price input only when pricing is `ONE_TIME` or `SUBSCRIPTION` (label "Price per month (USD)" for subscriptions). When the user switches to `FREE` / `CUSTOM`, don't send `productPrice` at all.
+**Form logic:** show the price input only when pricing is `ONE_TIME` or `SUBSCRIPTION` (label "Price per month" for subscriptions, next to a currency select (`productCurrency`)). When the user switches to `FREE` / `CUSTOM`, don't send `productPrice` at all.
 
 **Status: pause, resume, delete (D-16, D-29)**
 
@@ -525,7 +527,8 @@ Briefs are new: a USER describes an AI agent they need, and creators answer with
 | `briefContent` | 20–3000 characters; plain text |
 | `briefCategory` | `AgentCategory` (same as products) |
 | `briefStatus` | `OPEN`, `CLOSED`, `DELETE` |
-| `briefBudget` | nullable `Float`, USD. `null` → show "Open to offers" (D-04) |
+| `briefBudget` | nullable `Float`, in `briefCurrency`. `null` → show "Open to offers" (D-04) |
+| `briefCurrency` | `USD` or `UZS` (D-65) |
 | `briefDeadline` | nullable `DateTime`. `null` → "No deadline". A deadline can be in the past on an `OPEN` brief: briefs are **not** closed automatically (D-05). Show "Deadline passed" |
 | `briefViews`, `briefComments` | counters |
 | `closedAt`, `deletedAt` | nullable dates |
@@ -574,7 +577,8 @@ A wrong role → `FORBIDDEN` `"Allowed only for members with specific roles!"`. 
 | Field | Rule |
 |---|---|
 | `briefId` | an `OPEN` brief. `CLOSED` → `BAD_REQUEST` `"This brief is not open for offers!"`; deleted / missing → `NOT_FOUND` |
-| `offerPrice` | `Float`, USD, > 0 → else `"Price must be greater than 0!"` |
+| `offerPrice` | `Float`, > 0 → else `"Price must be greater than 0!"` |
+| `offerCurrency` | optional `USD` / `UZS`, default `USD` (D-65); preselect the brief's currency |
 | `offerDeliveryDays` | whole days, 1–365 |
 | `offerMessage` | 20–2000 characters **after trimming**; stored trimmed; plain text |
 | `productId` | optional: one of the caller's `ACTIVE` agents → else `"The agent must be one of your active agents!"`. In `updateOffer`, `null` detaches it |
@@ -834,7 +838,7 @@ On update: leave a field out to keep it; `null` clears `briefBudget` / `briefDea
 
 - `getBriefFacets(input: BISearch)` → `{ categories { value count } budgetTypes { value count } statuses { value count } }`. Public. Same input object as `getBriefs(input: { search })`.
 - Every value comes back in enum order, `0` when nothing matches; `statuses` has `OPEN` and `CLOSED` only. Each group ignores its own filter (categories without `categoryList`, budget types without `budgetTypeList`, statuses without `briefStatus`). `hidePastDeadline` changes the `OPEN` counts only.
-- `getOpenBriefStats` → `{ openNow budgetTotal }`. Public, no input, ignores the visitor's filters: `OPEN` briefs whose deadline has not passed, and the sum of their fixed budgets (USD, rounded to cents). Hide the badge when `openNow` is `0`, and the budget part when `budgetTotal` is `0`.
+- `getOpenBriefStats` → `{ openNow budgetTotal }`. Public, no input, ignores the visitor's filters: `OPEN` briefs whose deadline has not passed, and the sum of their fixed budgets in USD (UZS at the bank rate, D-65; rounded to cents). Hide the badge when `openNow` is `0`, and the budget part when `budgetTotal` is `0`.
 - A brief stays `OPEN` after its deadline (nothing closes it yet). Send `hidePastDeadline: true` with the Open tab by default, and show the "past deadline" state from `briefDeadline` when it is off.
 - Send `getBriefs`, `getBriefFacets` and `getOpenBriefStats` as separate queries: the counts don't depend on `page` or `sort`, and the badge doesn't depend on any filter.
 
@@ -1083,7 +1087,7 @@ Calling remove on an active / open / closed / paused or missing item → `NOT_FO
 - [ ] Malformed id from a URL → "not found" page (B18).
 - [ ] Update forms send only changed fields; cleared optional fields as `null`; `memberImage` cleared with `''` (B11, D-15).
 - [ ] List queries use the new sort values; total read as `metaCounter?.[0]?.total ?? 0`.
-- [ ] Prices shown in USD, subscriptions as "/ month" (D-06).
+- [ ] Prices shown in their own currency (USD or soʻm), subscriptions as "/ month" (D-65).
 - [ ] Placeholder image when `memberImage` is `''` (D-15).
 - [ ] Client types regenerated from introspection; no `Property`, `property*`, `AGENT`, `getAgents`, `memberProperties` left (`grep -ri "propert\|agent"` in the frontend).
 

@@ -2,6 +2,7 @@ import { Field, Float, Int, ObjectType } from '@nestjs/graphql';
 import { AgentCategory } from '../../enums/agent-category.enum';
 import { MemberAuthType, MemberStatus, MemberType } from '../../enums/member.enum';
 import { ProductPricing } from '../../enums/product.enum';
+import { Currency } from '../../enums/currency.enum';
 import type { ObjectId } from '../../types/common';
 import { MeLiked } from '../like/like';
 import { MeFollowed } from '../follow/follow';
@@ -24,6 +25,9 @@ export class CreatorProduct {
 
 	@Field(() => Float, { nullable: true })
 	productPrice?: number;
+
+	@Field(() => Currency)
+	productCurrency!: Currency;
 }
 
 @ObjectType()

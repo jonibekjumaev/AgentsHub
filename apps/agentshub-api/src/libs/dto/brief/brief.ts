@@ -1,4 +1,5 @@
 import { Field, Float, Int, ObjectType } from '@nestjs/graphql';
+import { Currency } from '../../enums/currency.enum';
 import type { ObjectId } from '../../types/common';
 import { BriefBudgetType, BriefStatus } from '../../enums/brief.enum';
 import { AgentCategory } from '../../enums/agent-category.enum';
@@ -26,6 +27,10 @@ export class Brief {
 	// null means "open to offers" (D-04)
 	@Field(() => Float, { nullable: true })
 	briefBudget?: number;
+
+	// D-65: the currency the amount above is written in
+	@Field(() => Currency)
+	briefCurrency!: Currency;
 
 	@Field(() => Date, { nullable: true })
 	briefDeadline?: Date;
@@ -124,7 +129,7 @@ export class OpenBriefStats {
 	@Field(() => Int)
 	openNow!: number;
 
-	/** USD (D-06), rounded to cents */
+	/** USD (D-65: UZS budgets at the bank rate), rounded to cents */
 	@Field(() => Float)
 	budgetTotal!: number;
 }

@@ -339,7 +339,16 @@ export class MemberService {
 					pipeline: [
 						{ $match: { $expr: { $eq: ['$memberId', '$$creatorId'] }, productStatus: ProductStatus.ACTIVE } },
 						{ $sort: { productRank: -1, productLikes: -1, createdAt: -1 } },
-						{ $project: { _id: 1, productTitle: 1, productCategory: 1, productPricing: 1, productPrice: 1 } },
+						{
+							$project: {
+								_id: 1,
+								productTitle: 1,
+								productCategory: 1,
+								productPricing: 1,
+								productPrice: 1,
+								productCurrency: 1,
+							},
+						},
 					],
 					as: '_products',
 				},

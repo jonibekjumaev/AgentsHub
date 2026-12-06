@@ -22,6 +22,7 @@ import { Type } from 'class-transformer';
 import { AgentCategory } from '../../enums/agent-category.enum';
 import { BriefBudgetType, BriefStatus } from '../../enums/brief.enum';
 import { Direction, Message } from '../../enums/common.enum';
+import { Currency } from '../../enums/currency.enum';
 import type { ObjectId } from '../../types/common';
 import {
 	aviableBriefSorts,
@@ -50,12 +51,18 @@ export class BriefInput {
 	@Field(() => String)
 	briefContent!: string;
 
-	// leave out for "open to offers"; > 0 if given (D-04), USD (D-06)
+	// leave out for "open to offers"; > 0 if given (D-04), in briefCurrency (D-65)
 	@IsOptional()
 	@IsNumber()
 	@IsPositive({ message: Message.INVALID_BUDGET })
 	@Field(() => Float, { nullable: true })
 	briefBudget?: number;
+
+	// D-65: the currency of briefBudget; USD when left out. Whole numbers only for UZS (checked in the service)
+	@IsOptional()
+	@IsEnum(Currency)
+	@Field(() => Currency, { nullable: true })
+	briefCurrency?: Currency;
 
 	// must be in the future: checked in BriefService (D-05)
 	@IsOptional()

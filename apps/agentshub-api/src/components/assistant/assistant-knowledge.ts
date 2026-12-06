@@ -16,7 +16,7 @@ export type KnowledgeEntry = {
 };
 
 /**
- * D-60: what the assistant may say about AgentsHub itself (replaces the flat D-54 site facts). Every entry was checked
+ * D-60: what the assistant may say about AiHubs itself (replaces the flat D-54 site facts). Every entry was checked
  * against the code or an accepted decision, and the numbers come from config, so a change there changes the answer.
  * What the site does NOT do is stated too (payments, verification, password reset…): a gap is where a model invents.
  * Small enough to sit in the prompt whole: no retrieval, nothing to miss.
@@ -31,7 +31,7 @@ export const ASSISTANT_KNOWLEDGE: readonly KnowledgeEntry[] = [
 	{
 		id: 'site.founder',
 		audience: 'everyone',
-		text: 'AgentsHub was founded by Jumaev Jonibek, who also runs it.',
+		text: 'AiHubs was founded by Jumaev Jonibek, who also runs it.',
 		source: 'owner (site footer)',
 	},
 	{
@@ -61,19 +61,19 @@ export const ASSISTANT_KNOWLEDGE: readonly KnowledgeEntry[] = [
 	{
 		id: 'listings.pricing',
 		audience: 'everyone',
-		text: 'An agent listing shows what the agent does, its category, tags and pricing; some listings have a live demo link. Pricing is Free, a one-time price, a monthly subscription, or Custom (the price is discussed with the creator). Prices are in US dollars.',
-		source: 'D-03',
+		text: 'An agent listing shows what the agent does, its category, tags and pricing; some listings have a live demo link. Pricing is Free, a one-time price, a monthly subscription, or Custom (the price is discussed with the creator). A price is in US dollars (USD) or Uzbek soʻm (UZS), as the creator set it, and the site shows it that way; briefs and offers work the same. When you mention a price, give it with its currency.',
+		source: 'D-03, D-65',
 	},
 	{
 		id: 'payments.none',
 		audience: 'everyone',
-		text: 'AgentsHub has no payments: it does not take money, hold it, or handle contracts or refunds. Members agree on payment, and on any refund, directly with each other.',
+		text: 'AiHubs has no payments: it does not take money, hold it, or handle contracts or refunds. Members agree on payment, and on any refund, directly with each other.',
 		source: 'D-08',
 	},
 	{
 		id: 'trust.no-verification',
 		audience: 'everyone',
-		text: "AgentsHub does not verify creators or test their agents. Before agreeing, a member can try the demo link, read the comments and look at the creator's profile.",
+		text: "AiHubs does not verify creators or test their agents. Before agreeing, a member can try the demo link, read the comments and look at the creator's profile.",
 		source: 'no verification feature exists',
 	},
 	{
@@ -115,7 +115,7 @@ export const ASSISTANT_KNOWLEDGE: readonly KnowledgeEntry[] = [
 	{
 		id: 'support',
 		audience: 'everyone',
-		text: 'There is no self-service password reset, account deletion or report form. For those, for a problem with another member (fraud, a dispute), for a bug on the site, or to reach a person or the owner, the visitor writes to AgentsHub support; the site shows the support contact under the answer.',
+		text: 'There is no self-service password reset, account deletion or report form. For those, for a problem with another member (fraud, a dispute), for a bug on the site, or to reach a person or the owner, the visitor writes to AiHubs support; the site shows the support contact under the answer.',
 		source: 'D-60 (no such features in the code)',
 	},
 ];
@@ -137,19 +137,21 @@ export const ASSISTANT_UI_LABELS: Readonly<Record<'English' | 'Uzbek' | 'Korean'
 		'Dashboard',
 		'Find or order an agent',
 		'Sell agents I build',
+		'brief (the word for a posted request)',
 	],
 	Uzbek: [
 		'Agentlar',
-		'Brieflar',
+		'Eʼlonlar',
 		'Kreatorlar',
 		'Hamjamiyat',
-		'Brief joylash',
+		'Eʼlon joylash',
 		'Kirish',
 		'Roʻyxatdan oʻtish',
 		'Sozlamalar',
 		'Boshqaruv paneli',
 		'Agent topish yoki buyurtma berish',
 		'Oʻzim yaratgan agentlarni sotish',
+		'eʼlon (plural eʼlonlar)',
 	],
 	Korean: [
 		'에이전트',
@@ -163,6 +165,7 @@ export const ASSISTANT_UI_LABELS: Readonly<Record<'English' | 'Uzbek' | 'Korean'
 		'대시보드',
 		'에이전트 찾기 또는 의뢰하기',
 		'내가 만든 에이전트 판매하기',
+		'브리프',
 	],
 };
 

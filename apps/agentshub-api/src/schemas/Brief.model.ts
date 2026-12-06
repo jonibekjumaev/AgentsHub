@@ -1,4 +1,5 @@
 import { Schema } from 'mongoose';
+import { Currency } from '../libs/enums/currency.enum';
 import { EmbeddingStatus } from '../libs/enums/embedding.enum';
 import { BriefStatus } from '../libs/enums/brief.enum';
 import { AgentCategory } from '../libs/enums/agent-category.enum';
@@ -27,8 +28,21 @@ const BriefSchema = new Schema(
 			required: true,
 		},
 
-		// optional, > 0 if given (D-04); USD (D-06). The rule is checked in BriefService, not here
+		// optional, > 0 if given (D-04), in briefCurrency (D-65). The rule is checked in BriefService, not here
 		briefBudget: {
+			type: Number,
+		},
+
+		// D-65: the currency briefBudget is written in, shown as is
+		briefCurrency: {
+			type: String,
+			enum: Currency,
+			default: Currency.USD,
+			required: true,
+		},
+
+		// D-65: briefBudget in USD, only for budget sorting and the open-budget total; set like productPriceUsd
+		briefBudgetUsd: {
 			type: Number,
 		},
 

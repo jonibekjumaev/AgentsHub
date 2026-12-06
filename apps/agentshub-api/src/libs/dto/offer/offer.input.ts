@@ -10,9 +10,11 @@ import {
 	Length,
 	Max,
 	Min,
+	ValidateIf,
 	ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { Currency } from '../../enums/currency.enum';
 import type { ObjectId } from '../../types/common';
 import { OfferStatus } from '../../enums/offer.enum';
 import { Message } from '../../enums/common.enum';
@@ -38,12 +40,18 @@ export class OfferInput {
 	@Field(() => String)
 	briefId!: ObjectId;
 
-	// USD (D-06), > 0 like briefBudget (D-04)
+	// in offerCurrency (D-65), > 0 like briefBudget (D-04)
 	@IsNotEmpty()
 	@IsNumber()
 	@IsPositive({ message: Message.INVALID_OFFER_PRICE })
 	@Field(() => Float)
 	offerPrice!: number;
+
+	// D-65: the currency of offerPrice; USD when left out. Whole numbers only for UZS (checked in the service)
+	@IsOptional()
+	@IsEnum(Currency)
+	@Field(() => Currency, { nullable: true })
+	offerCurrency?: Currency;
 
 	@IsNotEmpty()
 	@IsInt()
@@ -78,6 +86,12 @@ export class OfferUpdate {
 	@IsPositive({ message: Message.INVALID_OFFER_PRICE })
 	@Field(() => Float, { nullable: true })
 	offerPrice?: number;
+
+	// D-65: leave out to keep the stored currency; null is rejected (the field is required)
+	@ValidateIf((o: OfferUpdate) => o.offerCurrency !== undefined)
+	@IsEnum(Currency)
+	@Field(() => Currency, { nullable: true })
+	offerCurrency?: Currency;
 
 	@IsOptional()
 	@IsInt()

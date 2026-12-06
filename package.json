@@ -13,7 +13,7 @@
     "start:dev:batch": "nest start agentshub-batch --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "NODE_ENV=production node dist/apps/agentshub-api/main",
-    "start:prod:batch": "node dist/apps/agentshub-batch/main",
+    "start:prod:batch": "NODE_ENV=production node dist/apps/agentshub-batch/main",
     "lint": "eslint \"apps/**/*.ts\" --fix",
     "test": "jest",
     "test:watch": "jest --watch",

@@ -173,6 +173,21 @@ describe('AgentsHub API (e2e smoke)', () => {
 			expect((await getMember(creator._id)).data?.getMember.memberProducts).toBe(1);
 		});
 
+		it('a price in UZS must be whole; the product keeps its currency (D-65)', async () => {
+			const fraction = await createProduct(
+				{ productPricing: 'ONE_TIME', productPrice: 1.5, productCurrency: 'UZS', productTitle: 'UZS fraction' },
+				creator.token,
+			);
+			expect(onlyError(fraction)).toEqual({ code: 'BAD_REQUEST', message: Message.UZS_WHOLE_NUMBER });
+
+			const product = await gql<{ getProduct: { productCurrency: string; productPrice: number } }>(
+				app,
+				`query ($id: String!) { getProduct(productId: $id) { productCurrency productPrice } }`,
+				{ id: productId },
+			);
+			expect(product.data?.getProduct).toEqual({ productCurrency: 'USD', productPrice: 49 });
+		});
+
 		it.each([
 			['a USER', 'USER', 'FORBIDDEN', Message.ONLY_SPECIFIC_ROLES_ALLOWED],
 			['a guest', undefined, 'UNAUTHENTICATED', Message.TOKEN_NOT_EXIST],

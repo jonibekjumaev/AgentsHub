@@ -83,7 +83,7 @@ describe('checkAssistantAnswer (D-54, R4)', () => {
 		const reply = checkAssistantAnswer(
 			raw({
 				outOfScope: true,
-				answer: 'I help you find AI agents on AgentsHub. Describe your business problem.',
+				answer: 'I help you find AI agents on AiHubs. Describe your business problem.',
 				suggestBrief: true,
 				briefTitle: 'Explain $in in Mongoose',
 				briefContent: 'A long explanation the model should not have written at all.',
@@ -94,7 +94,7 @@ describe('checkAssistantAnswer (D-54, R4)', () => {
 			outOfScope: true,
 			needsDetails: false,
 			contactSupport: false,
-			answer: 'I help you find AI agents on AgentsHub. Describe your business problem.',
+			answer: 'I help you find AI agents on AiHubs. Describe your business problem.',
 			picks: [],
 			brief: null,
 		});

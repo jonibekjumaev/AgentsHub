@@ -16,6 +16,7 @@ import {
 } from 'class-validator';
 import { ProductPricing, ProductStatus } from '../../enums/product.enum';
 import { AgentCategory } from '../../enums/agent-category.enum';
+import { Currency } from '../../enums/currency.enum';
 import type { ObjectId } from '../../types/common';
 import {
 	productDemoUrlMaxLength,
@@ -59,6 +60,12 @@ export class ProductUpdate {
 	@IsNumber()
 	@Field(() => Float, { nullable: true })
 	productPrice?: number;
+
+	// D-65: leave out to keep the stored currency; null is rejected (the field is required)
+	@ValidateIf((o: ProductUpdate) => o.productCurrency !== undefined)
+	@IsEnum(Currency)
+	@Field(() => Currency, { nullable: true })
+	productCurrency?: Currency;
 
 	// null removes the demo link
 	@IsOptional()

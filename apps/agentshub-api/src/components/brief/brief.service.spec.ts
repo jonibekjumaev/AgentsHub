@@ -8,6 +8,8 @@ import { withoutEmbedding } from '../../libs/config';
 import { EmbeddingKind, EmbeddingStatus } from '../../libs/enums/embedding.enum';
 import { createEmbeddingMocks, EmbeddingMocks } from '../../../test/utils/embedding-mock';
 import { EmbeddingQueue } from '../embedding/embedding-queue';
+import { Currency } from '../../libs/enums/currency.enum';
+import { ExchangeRateService } from '../exchange-rate/exchange-rate.service';
 import { HybridSearchService } from '../embedding/hybrid-search.service';
 import { BriefInput } from '../../libs/dto/brief/brief.input';
 import { BriefUpdate } from '../../libs/dto/brief/brief.update';
@@ -105,6 +107,7 @@ describe('BriefService', () => {
 				{ provide: InviteService, useValue: inviteService },
 				{ provide: EmbeddingQueue, useValue: embedding.embeddingQueue },
 				{ provide: HybridSearchService, useValue: embedding.hybridSearch },
+				{ provide: ExchangeRateService, useValue: { usdUzs: jest.fn().mockResolvedValue(12_000) } },
 			],
 		}).compile();
 		service = moduleRef.get(BriefService);
@@ -132,6 +135,24 @@ describe('BriefService', () => {
 
 		beforeEach(() => {
 			briefModel.create.mockImplementation((input: BriefInput) => Promise.resolve({ _id: briefId, ...input }));
+		});
+
+		it('stores the budget in its currency with its USD value; USD when left out (D-65)', async () => {
+			await service.createBrief(briefInput({ briefBudget: 3_600_000, briefCurrency: Currency.UZS }));
+			expect(createdWith()).toMatchObject({ briefBudget: 3_600_000, briefCurrency: 'UZS', briefBudgetUsd: 300 });
+
+			briefModel.create.mockClear();
+			await service.createBrief(briefInput({ briefBudget: 300 }));
+			expect(createdWith()).toMatchObject({ briefCurrency: 'USD', briefBudgetUsd: 300 });
+		});
+
+		it('rejects a UZS budget with a fraction: UZS_WHOLE_NUMBER (D-65)', async () => {
+			await expectHttpError(
+				service.createBrief(briefInput({ briefBudget: 0.5, briefCurrency: Currency.UZS })),
+				BadRequestException,
+				Message.UZS_WHOLE_NUMBER,
+			);
+			expect(briefModel.create).not.toHaveBeenCalled();
 		});
 
 		it("adds 1 to the owner's memberBriefs (D-30, ER rule 5)", async () => {
@@ -333,6 +354,14 @@ describe('BriefService', () => {
 		});
 
 		describe('briefBudget (D-04)', () => {
+			it('a new currency re-checks the stored budget and stores its new USD value (D-65)', async () => {
+				await runUpdate(storedBrief({ briefBudget: 1_200_000, briefCurrency: Currency.USD }), {
+					briefCurrency: Currency.UZS,
+				});
+
+				expect(writtenUpdate()).toMatchObject({ briefCurrency: 'UZS', briefBudgetUsd: 100 });
+			});
+
 			it('a new budget is written', async () => {
 				await runUpdate(storedBrief(), { briefBudget: 300 });
 
@@ -343,7 +372,7 @@ describe('BriefService', () => {
 				await runUpdate(storedBrief(), { briefBudget: null as unknown as number });
 
 				expect(writtenUpdate()).not.toHaveProperty('briefBudget');
-				expect(writtenUpdate().$unset).toEqual({ briefBudget: 1 });
+				expect(writtenUpdate().$unset).toEqual({ briefBudget: 1, briefBudgetUsd: 1 }); // its USD value goes too (D-65)
 			});
 
 			it.each([0, -1])('%p → INVALID_BUDGET, nothing written', async (briefBudget) => {
@@ -636,14 +665,15 @@ describe('BriefService', () => {
 
 		describe('sorting by budget or deadline puts briefs without one last, in both directions (D-04, D-05)', () => {
 			it.each([
-				['briefBudget', Direction.ASC, { $isNumber: '$briefBudget' }],
-				['briefBudget', Direction.DESC, { $isNumber: '$briefBudget' }],
-				['briefDeadline', Direction.DESC, { $eq: [{ $type: '$briefDeadline' }, 'date'] }],
-			])('%s, direction %p', async (sort, direction, hasValue) => {
+				// D-65: the budget compares its USD value
+				['briefBudget', Direction.ASC, { $isNumber: '$briefBudgetUsd' }, 'briefBudgetUsd'],
+				['briefBudget', Direction.DESC, { $isNumber: '$briefBudgetUsd' }, 'briefBudgetUsd'],
+				['briefDeadline', Direction.DESC, { $eq: [{ $type: '$briefDeadline' }, 'date'] }, 'briefDeadline'],
+			])('%s, direction %p', async (sort, direction, hasValue, field) => {
 				await service.getBriefs({ ...inquiry, sort, direction });
 
 				expect(pipeline()[1]).toEqual({ $addFields: { _hasValue: { $cond: [hasValue, 1, 0] } } });
-				expect(pipeline()[2]).toEqual({ $sort: { _hasValue: -1, [sort]: direction, _id: -1 } });
+				expect(pipeline()[2]).toEqual({ $sort: { _hasValue: -1, [field]: direction, _id: -1 } });
 			});
 
 			it('other sorts sort directly, newest _id breaking ties', async () => {
@@ -796,7 +826,7 @@ describe('BriefService', () => {
 			expect(await service.getOpenBriefStats()).toEqual({ openNow: 3, budgetTotal: 2450.3 });
 			expect(briefModel.aggregate.mock.calls[0][0]).toEqual([
 				{ $match: { briefStatus: OPEN, ...notPast } },
-				{ $group: { _id: null, openNow: { $sum: 1 }, budgetTotal: { $sum: '$briefBudget' } } },
+				{ $group: { _id: null, openNow: { $sum: 1 }, budgetTotal: { $sum: '$briefBudgetUsd' } } },
 			]);
 		});
 

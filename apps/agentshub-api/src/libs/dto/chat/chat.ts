@@ -1,4 +1,5 @@
 import { Field, Float, Int, ObjectType } from '@nestjs/graphql';
+import { Currency } from '../../enums/currency.enum';
 import type { ObjectId } from '../../types/common';
 import { ConversationReadOnlyReason } from '../../enums/chat.enum';
 import { BriefStatus } from '../../enums/brief.enum';
@@ -61,6 +62,10 @@ export class ConversationOffer {
 
 	@Field(() => Float)
 	offerPrice!: number;
+
+	// D-65: older offers have no stored currency: USD
+	@Field(() => Currency)
+	offerCurrency!: Currency;
 
 	@Field(() => Int)
 	offerDeliveryDays!: number;

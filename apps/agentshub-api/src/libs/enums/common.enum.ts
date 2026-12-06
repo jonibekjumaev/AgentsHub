@@ -46,6 +46,7 @@ export enum Message {
 
 	BRIEF_NOT_OPEN = 'This brief is not open for offers!',
 	INVALID_OFFER_PRICE = 'Price must be greater than 0!',
+	UZS_WHOLE_NUMBER = 'Amounts in UZS must be whole numbers!',
 	INVALID_OFFER_PRODUCT = 'The agent must be one of your active agents!',
 	INVALID_OFFER_STATUS_CHANGE = 'This offer can no longer be changed this way!',
 	OFFER_ALREADY_PENDING = 'You already have a pending offer on this brief: edit it instead!',

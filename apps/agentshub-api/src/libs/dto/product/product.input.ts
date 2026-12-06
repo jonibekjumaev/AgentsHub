@@ -21,6 +21,7 @@ import {
 import { Type } from 'class-transformer';
 import { ProductFlagStatus, ProductPricing, ProductStatus } from '../../enums/product.enum';
 import { AgentCategory } from '../../enums/agent-category.enum';
+import { Currency } from '../../enums/currency.enum';
 import type { ObjectId } from '../../types/common';
 import {
 	aviableProductSorts,
@@ -56,6 +57,12 @@ export class ProductInput {
 	@IsNumber()
 	@Field(() => Float, { nullable: true })
 	productPrice?: number;
+
+	// D-65: the currency of productPrice; USD when left out. Whole numbers only for UZS (checked in the service)
+	@IsOptional()
+	@IsEnum(Currency)
+	@Field(() => Currency, { nullable: true })
+	productCurrency?: Currency;
 
 	@IsOptional()
 	@IsUrl({ protocols: ['http', 'https'], require_protocol: true })

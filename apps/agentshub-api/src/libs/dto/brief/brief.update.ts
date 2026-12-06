@@ -14,6 +14,7 @@ import {
 import { BriefStatus } from '../../enums/brief.enum';
 import { AgentCategory } from '../../enums/agent-category.enum';
 import { Message } from '../../enums/common.enum';
+import { Currency } from '../../enums/currency.enum';
 import type { ObjectId } from '../../types/common';
 import { briefContentMaxLength, briefContentMinLength, briefTitleMaxLength, briefTitleMinLength } from '../../config';
 
@@ -53,6 +54,12 @@ export class BriefUpdate {
 	@IsPositive({ message: Message.INVALID_BUDGET })
 	@Field(() => Float, { nullable: true })
 	briefBudget?: number;
+
+	// D-65: leave out to keep the stored currency; null is rejected (the field is required)
+	@ValidateIf((o: BriefUpdate) => o.briefCurrency !== undefined)
+	@IsEnum(Currency)
+	@Field(() => Currency, { nullable: true })
+	briefCurrency?: Currency;
 
 	// leave out to keep the stored deadline, null clears it. In the future when sent or on reopen: BriefService (D-31)
 	@IsOptional()

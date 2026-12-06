@@ -71,6 +71,27 @@ export const productDemoUrlMaxLength = 500;
 export const productTagsMaxCount = 10;
 export const productTagMaxLength = 30;
 
+/**
+ * D-62: the browser origins allowed to call the API, from CORS_ORIGINS ("https://aihubs.uz,https://www.aihubs.uz").
+ * Each entry must be a bare origin (scheme and host, no path); a trailing slash is dropped. Unset in development:
+ * any origin (localhost on any port). Unset in production: the API refuses to start instead of opening to every site.
+ * The client sends its token in a header, not a cookie, so CORS never needs credentials.
+ */
+export const corsOrigins = (
+	value = process.env.CORS_ORIGINS,
+	production = process.env.NODE_ENV === 'production',
+): string[] | true => {
+	const origins = (value ?? '')
+		.split(',')
+		.map((origin) => origin.trim().replace(/\/+$/, ''))
+		.filter(Boolean);
+	const invalid = origins.filter((origin) => !/^https?:\/\/[^/\s]+$/.test(origin));
+	if (invalid.length) throw new Error(`CORS_ORIGINS: not an origin (scheme://host): ${invalid.join(', ')}`);
+	if (origins.length) return origins;
+	if (production) throw new Error('CORS_ORIGINS is required in production, e.g. https://aihubs.uz');
+	return true;
+};
+
 // the pricings that have a price (D-03): the price rule and the price range filter use this list
 export const paidProductPricings: ProductPricing[] = [ProductPricing.ONE_TIME, ProductPricing.SUBSCRIPTION];
 

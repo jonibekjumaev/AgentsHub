@@ -10,6 +10,8 @@ import { BriefStatus, visibleBriefStatuses } from '../../libs/enums/brief.enum';
 import { ProductStatus } from '../../libs/enums/product.enum';
 import { MemberType } from '../../libs/enums/member.enum';
 import { Message } from '../../libs/enums/common.enum';
+import { Currency } from '../../libs/enums/currency.enum';
+import { checkCurrencyAmount } from '../../libs/money';
 import {
 	excludeDeletedMember,
 	excludeMemberSecrets,
@@ -108,10 +110,14 @@ export class OfferService {
 		const existing = await this.offerModel.findOne({ briefId, creatorId }).lean<StoredOffer>().exec();
 		if (!existing) await this.checkDailyLimit(creatorId, now);
 
+		// D-65: the currency the creator wrote the price in (USD when left out); whole numbers for UZS
+		const offerCurrency = input.offerCurrency ?? Currency.USD;
+		checkCurrencyAmount(input.offerPrice, offerCurrency);
 		const fields = {
 			userId: brief.memberId,
 			offerStatus: OfferStatus.PENDING,
 			offerPrice: input.offerPrice,
+			offerCurrency,
 			offerDeliveryDays: input.offerDeliveryDays,
 			offerMessage: input.offerMessage.trim(),
 			sentAt: now,
@@ -161,7 +167,7 @@ export class OfferService {
 		return result;
 	}
 
-	/** Edits a PENDING offer (price, days, message, agent); restarts its expiry. productId null detaches the agent. */
+	/** Edits a PENDING offer (price, currency, days, message, agent); restarts its expiry. productId null detaches the agent. */
 	public async updateOffer(creatorId: ObjectId, input: OfferUpdate): Promise<Offer> {
 		const offerId = shapeInToMongoObjectId(input._id);
 		const offer = await this.offerModel.findOne({ _id: offerId, creatorId }).lean<StoredOffer>().exec();
@@ -173,6 +179,12 @@ export class OfferService {
 
 		const set: T = { expiresAt: offerExpiresAt(now) };
 		if (input.offerPrice !== undefined) set.offerPrice = input.offerPrice;
+		if (input.offerCurrency !== undefined) set.offerCurrency = input.offerCurrency;
+		// D-65: the final price in the final currency (whole numbers for UZS)
+		checkCurrencyAmount(
+			input.offerPrice ?? offer.offerPrice,
+			input.offerCurrency ?? offer.offerCurrency ?? Currency.USD,
+		);
 		if (input.offerDeliveryDays !== undefined) set.offerDeliveryDays = input.offerDeliveryDays;
 		if (input.offerMessage !== undefined) set.offerMessage = input.offerMessage.trim();
 		if (productId) set.productId = productId;

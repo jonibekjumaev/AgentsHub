@@ -67,6 +67,7 @@ async function main(): Promise<void> {
 				productPricing: product.pricing,
 				productTitle: product.title,
 				productPrice: product.price,
+				productCurrency: product.currency,
 				productDemoUrl: product.demoUrl,
 				productTags: product.tags,
 				productDesc: product.desc,
@@ -81,6 +82,7 @@ async function main(): Promise<void> {
 				briefTitle: brief.title,
 				briefContent: brief.content,
 				briefBudget: brief.budget,
+				briefCurrency: brief.currency,
 				briefDeadline:
 					brief.deadlineInDays === undefined ? undefined : moment().add(brief.deadlineInDays, 'days').toDate(),
 			}),

@@ -1,4 +1,5 @@
 import { Field, Float, Int, ObjectType } from '@nestjs/graphql';
+import { Currency } from '../../enums/currency.enum';
 import type { ObjectId } from '../../types/common';
 import { OfferCloseReason, OfferStatus } from '../../enums/offer.enum';
 import { Member, TotalCounter } from '../member/member';
@@ -35,9 +36,12 @@ export class Offer {
 	@Field(() => OfferCloseReason, { nullable: true })
 	offerCloseReason?: OfferCloseReason;
 
-	/** USD (D-06) */
+	/** In offerCurrency (D-65) */
 	@Field(() => Float)
 	offerPrice!: number;
+
+	@Field(() => Currency)
+	offerCurrency!: Currency;
 
 	@Field(() => Int)
 	offerDeliveryDays!: number;

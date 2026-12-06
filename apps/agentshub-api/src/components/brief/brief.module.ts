@@ -10,6 +10,7 @@ import { SaveModule } from '../save/save.module';
 import { OfferModule } from '../offer/offer.module';
 import { BriefFieldsResolver } from './brief-fields.resolver';
 import { EmbeddingModule } from '../embedding/embedding.module';
+import { ExchangeRateModule } from '../exchange-rate/exchange-rate.module';
 
 @Module({
 	imports: [
@@ -25,6 +26,7 @@ import { EmbeddingModule } from '../embedding/embedding.module';
 		SaveModule,
 		OfferModule,
 		EmbeddingModule,
+		ExchangeRateModule,
 	],
 
 	providers: [BriefResolver, BriefFieldsResolver, BriefService],

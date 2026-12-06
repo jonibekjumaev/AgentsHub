@@ -21,6 +21,7 @@ import {
 } from '../../libs/config';
 import { describeDbError, isDuplicateKeyError } from '../../libs/utils';
 import type { AuthPayload, ObjectId, T } from '../../libs/types/common';
+import { Currency } from '../../libs/enums/currency.enum';
 import { effectiveOfferStatus } from '../offer/offer.rules';
 import { MemberPublisher } from '../../socket/member.publisher';
 
@@ -72,7 +73,7 @@ const joinStages: PipelineStage.FacetPipelineStage[] = [
 			from: 'offers',
 			localField: 'offerId',
 			foreignField: '_id',
-			pipeline: [{ $project: { offerStatus: 1, offerPrice: 1, offerDeliveryDays: 1, expiresAt: 1 } }],
+			pipeline: [{ $project: { offerStatus: 1, offerPrice: 1, offerCurrency: 1, offerDeliveryDays: 1, expiresAt: 1 } }],
 			as: 'offerRow',
 		},
 	},
@@ -351,6 +352,7 @@ export class ChatService {
 					_id: offerRow._id,
 					offerStatus: offerStatus as OfferStatus,
 					offerPrice: offerRow.offerPrice,
+					offerCurrency: offerRow.offerCurrency ?? Currency.USD,
 					offerDeliveryDays: offerRow.offerDeliveryDays,
 				}
 			: null;

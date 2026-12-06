@@ -1,3 +1,4 @@
+import { Currency } from '../../libs/enums/currency.enum';
 import {
 	assistantCandidateCount,
 	assistantGuestDailyLimit,
@@ -23,6 +24,7 @@ const candidate = (n: number, overrides: Partial<AssistantCandidate> = {}): Assi
 	category: 'customer support',
 	pricing: ProductPricing.SUBSCRIPTION,
 	price: 29,
+	currency: Currency.USD,
 	tags: ['telegram'],
 	summary: 'Answers customer questions on Telegram.',
 	likes: 3,
@@ -109,6 +111,7 @@ describe('buildAssistantPrompt (D-54, R3)', () => {
 				category: 'customer support',
 				pricing: 'SUBSCRIPTION',
 				price: 29,
+				currency: 'USD',
 				tags: ['telegram'],
 				likes: 3,
 				views: 40,
