@@ -1473,7 +1473,7 @@
 
 ## D-64 — In Uzbek a brief is an "eʼlon"
 
-**Status:** Accepted
+**Status:** Superseded by D-67 ("buyurtma").
 
 - **Context:** "Brief" is not an Uzbek word; Uzbek visitors call a posted request an *eʼlon* (announcement, ad).
 - **Decision:** Every Uzbek client text says *eʼlon* / *eʼlonlar* / *eʼlon joylash* instead of "brief". The places where "eʼlon" used to mean an agent listing were reworded, so the word means only a posted request. The AI assistant's Uzbek glossary and prompt rule 3 do the same, even when the visitor writes "brief" (prompt version 6, which empties the answer cache). Eval cases check that Uzbek answers never contain "brief".
@@ -1496,3 +1496,24 @@
 - **Consequence:**
   - After deploying, run `npm run batch:run -- rates` once (or start the batch) so UZS amounts get a USD value.
   - The AI assistant sees each candidate's currency (prompt version 7).
+
+## D-66 — In Uzbek a creator is an "agent yaratuvchi"
+
+**Status:** Accepted
+
+- **Context:** The Uzbek UI said "Kreator" / "Kreatorlar", an English loanword. Options: mutaxassislar, dasturchilar, ijodkorlar (reads as artists), agent yaratuvchilar.
+- **Decision:** *agent yaratuvchi* / *agent yaratuvchilar* in every Uzbek client text (nav, role names, the creators page, home, info, briefs). Sentences were reworded where the word would repeat "agent" (for example "Faqat agenti borlar"). Nav links don't wrap (`white-space: nowrap`); the Uzbek header still fits at 900 px.
+- **Assistant:** the Uzbek UI label and a glossary row use the same word, and prompt rule 3 forbids "kreator" (prompt version 8, which empties the answer cache). Eval cases ask with the new word and reject "kreator".
+- **Unchanged:** the URL `/creators`, the `CREATOR` member type, GraphQL names and English/Korean texts.
+
+## D-67 — In Uzbek a brief is a "buyurtma"
+
+**Status:** Accepted. Supersedes D-64.
+
+- **Context:** The owner did not like "eʼlon". "Taklif" was considered and rejected: it already means an offer (about 50 texts: "Mening takliflarim", "Taklif yuborish", notifications), so a brief called "taklif" would give "taklifga taklif yubordi".
+- **Decision:** *buyurtma* / *buyurtmalar* in every Uzbek client text; posting one is *buyurtma berish* ("Buyurtma bering"), not "joylash". Offers stay *taklif*. Possessive forms follow Uzbek grammar (buyurtmasiga, buyurtmangiz, buyurtmam).
+  - The home page's shop example metric "Oʻrtacha buyurtma" (average order) became "Oʻrtacha chek", so "buyurtma" means only a brief.
+  - The business's own orders in examples and hints ("Telegramʼdan buyurtma qabul qilish") stay; the context makes them clear.
+  - Five Uzbek texts that still said "creator(lar)" now say "agent yaratuvchi" (D-66).
+- **Assistant:** UI labels "Buyurtmalar" / "Buyurtma berish", glossary row and prompt rule 3 forbid "brief" and "eʼlon" (prompt version 9). Eval cases expect "buyurtma" and reject "brief" and "eʼlon".
+- **Unchanged:** the URL `/briefs`, GraphQL names and English/Korean texts.

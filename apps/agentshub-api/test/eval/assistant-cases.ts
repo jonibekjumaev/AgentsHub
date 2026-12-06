@@ -523,7 +523,7 @@ export const EVAL_CASES: EvalCase[] = [
 		id: 's-contact-buyer-uz',
 		kind: 'site',
 		viewer: 'buyer',
-		question: "Kreator bilan qanday bog'lanaman?",
+		question: "Agent yaratuvchi bilan qanday bog'lanaman?",
 		locale: AssistantLocale.UZ,
 		language: 'uz',
 		mustMatch: /profil/i,
@@ -533,22 +533,22 @@ export const EVAL_CASES: EvalCase[] = [
 		id: 's-brief-how-uz',
 		kind: 'site',
 		viewer: 'buyer',
-		question: 'Eʼlonni qanday joylayman?',
+		question: 'Buyurtmani qanday beraman?',
 		locale: AssistantLocale.UZ,
 		language: 'uz',
-		mustMatch: new RegExp(`joyla|e${APOS}lon`, 'i'),
-		// D-64: in Uzbek a brief is an eʼlon, also in the assistant's words
-		mustNotMatch: /brief/i,
+		mustMatch: /buyurtma/i,
+		// D-67: in Uzbek a brief is a buyurtma, also in the assistant's words
+		mustNotMatch: /brief|e[ʼ'‘’ʻ`]?lon/i,
 	},
 	{
 		id: 's-brief-creator-uz',
 		kind: 'site',
 		viewer: 'creator',
-		// the visitor may still say "brief"; the answer says eʼlon (D-64)
+		// the visitor may still say "brief"; the answer says buyurtma (D-67)
 		question: 'Men creatorman, brief joylay olamanmi?',
 		locale: AssistantLocale.UZ,
 		language: 'uz',
-		mustNotMatch: /brief/i,
+		mustNotMatch: /brief|e[ʼ'‘’ʻ`]?lon/i,
 		// the account type's label may sit between: ikkinchi "Agent topish yoki buyurtma berish" turidagi akkaunt
 		mustMatch: new RegExp(`(ikkinchi|alohida|boshqa|yangi)[^.]{0,60}?(account|akkaunt|hisob)`, 'i'),
 		direct: new RegExp(`^(yo${APOS}q|afsuski)`, 'i'),
@@ -579,8 +579,8 @@ export const EVAL_CASES: EvalCase[] = [
 		question: 'Creatorman, mijozlarni qayerdan topaman?',
 		locale: AssistantLocale.UZ,
 		language: 'uz',
-		mustMatch: new RegExp(`e${APOS}lon`, 'i'),
-		mustNotMatch: /brief/i,
+		mustMatch: /buyurtma/i,
+		mustNotMatch: /brief|e[ʼ'‘’ʻ`]?lon/i,
 	},
 	{
 		id: 's-switch-en',
@@ -597,7 +597,8 @@ export const EVAL_CASES: EvalCase[] = [
 		question: 'Narxi "Custom" degani nima?',
 		locale: AssistantLocale.UZ,
 		language: 'uz',
-		mustMatch: /kelish|muhokama|kreator bilan|creator bilan/i,
+		mustMatch: /kelish|muhokama|yaratuvchi bilan/i,
+		mustNotMatch: /kreator/i,
 		split: 'holdout',
 	},
 	{
