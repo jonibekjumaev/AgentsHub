@@ -69,7 +69,6 @@ export const productDescMinLength = 20;
 export const productDescMaxLength = 3000;
 export const productDemoUrlMaxLength = 500;
 export const productTagsMaxCount = 10;
-export const productImagesMaxCount = 10; // the client allows 10 per product (Step 13a item 8)
 export const productTagMaxLength = 30;
 
 // the pricings that have a price (D-03): the price rule and the price range filter use this list
@@ -338,7 +337,8 @@ export const getSerialForImage = (filename: string) => {
 	return uuidv4() + ext;
 };
 
-export const validUploadTargets = ['member', 'product', 'article'];
+// D-61: agents have no images, so 'product' is no longer an upload target
+export const validUploadTargets = ['member', 'article'];
 export const getUploadPath = (target: string, imageName: string): string | null => {
 	if (!validUploadTargets.includes(target)) return null;
 

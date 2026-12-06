@@ -1,7 +1,6 @@
 import { Field, Float, InputType, Int } from '@nestjs/graphql';
 import {
 	ArrayMaxSize,
-	ArrayMinSize,
 	IsArray,
 	IsEnum,
 	IsIn,
@@ -29,7 +28,6 @@ import {
 	productDemoUrlMaxLength,
 	productDescMaxLength,
 	productDescMinLength,
-	productImagesMaxCount,
 	productTagMaxLength,
 	productTagsMaxCount,
 	searchTextMaxLength,
@@ -74,12 +72,6 @@ export class ProductInput {
 	@Matches(/\S/, { each: true, message: 'each tag must contain a non-space character' })
 	@Field(() => [String], { nullable: true })
 	productTags?: string[];
-
-	@IsNotEmpty()
-	@ArrayMinSize(1)
-	@ArrayMaxSize(productImagesMaxCount)
-	@Field(() => [String])
-	productImages!: string[];
 
 	@IsNotEmpty()
 	@Length(productDescMinLength, productDescMaxLength)

@@ -49,9 +49,6 @@ export class Product {
 	@Field(() => Int, { nullable: true })
 	productRankPosition?: number;
 
-	@Field(() => [String])
-	productImages!: string[];
-
 	@Field(() => String)
 	productDesc!: string;
 

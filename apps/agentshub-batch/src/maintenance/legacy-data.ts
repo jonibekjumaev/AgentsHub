@@ -129,14 +129,6 @@ const productPricing: Rule = (doc, fix) => {
 	}
 };
 
-const stringArray =
-	(field: string): Rule =>
-	(doc, fix) => {
-		if (Array.isArray(doc[field])) return;
-		fix.$set[field] = [];
-		fix.rules.push(`${field} missing → []`);
-	};
-
 /** The rules per collection, in order. Fields follow the GraphQL output types in libs/dto. */
 export const legacyRules: Record<string, Rule[]> = {
 	members: [
@@ -171,7 +163,8 @@ export const legacyRules: Record<string, Rule[]> = {
 		productPricing,
 		stringField('productTitle'),
 		stringField('productDesc', ''),
-		stringArray('productImages'),
+		// D-61: agents have no images; the field is dropped and its files become orphans for clean:uploads
+		unsetField('productImages'),
 		...['productViews', 'productLikes', 'productComments', 'productRank'].map(counter),
 		requiredField('memberId'),
 		timestamps,

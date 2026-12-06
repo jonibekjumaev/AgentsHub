@@ -46,33 +46,33 @@ describe('saveUpload', () => {
 		mimetype: overrides.mimetype ?? 'image/jpeg',
 		createReadStream: (overrides.stream ?? (() => Readable.from([smallPhoto]))) as never,
 	});
-	const savedFiles = () => (existsSync('uploads/product') ? readdirSync('uploads/product') : []);
+	const savedFiles = () => (existsSync('uploads/article') ? readdirSync('uploads/article') : []);
 
 	it('D-41: stores uploads/<target>/<uuid>.webp, whatever the uploaded type', async () => {
-		const url = await saveUpload(file(), 'product');
+		const url = await saveUpload(file(), 'article');
 
-		expect(url).toMatch(/^uploads\/product\/[0-9a-f-]{36}\.webp$/);
+		expect(url).toMatch(/^uploads\/article\/[0-9a-f-]{36}\.webp$/);
 		expect(savedFiles()).toHaveLength(1);
 		expect((await storedMetadata(url)).format).toBe('webp');
 	});
 
 	it('D-41: a large photo is shrunk to at most 1600 px on its longer side, keeping the aspect ratio', async () => {
 		const big = await photo(4000, 3000);
-		const url = await saveUpload(file({ stream: () => Readable.from([big]) }), 'product');
+		const url = await saveUpload(file({ stream: () => Readable.from([big]) }), 'article');
 
 		const { width, height } = await storedMetadata(url);
 		expect([width, height]).toEqual([imageMaxSide, 1200]);
 	});
 
 	it('D-41: a small image is never enlarged', async () => {
-		const url = await saveUpload(file(), 'product');
+		const url = await saveUpload(file(), 'article');
 		const { width, height } = await storedMetadata(url);
 		expect([width, height]).toEqual([40, 30]);
 	});
 
 	it('D-41: the EXIF orientation is applied, then every metadata (EXIF, GPS) is dropped', async () => {
 		const rotated = await photo(2000, 1000, 6); // a phone photo taken upright: stored landscape, shown portrait
-		const url = await saveUpload(file({ stream: () => Readable.from([rotated]) }), 'product');
+		const url = await saveUpload(file({ stream: () => Readable.from([rotated]) }), 'article');
 
 		const meta = await storedMetadata(url);
 		expect([meta.width, meta.height]).toEqual([800, 1600]);
@@ -82,7 +82,7 @@ describe('saveUpload', () => {
 
 	it('D-41: bytes that are not an image → BAD_REQUEST INVALID_IMAGE (the mime type is only a claim), nothing kept', async () => {
 		await expectHttpError(
-			saveUpload(file({ stream: () => Readable.from([Buffer.from('not an image')]) }), 'product'),
+			saveUpload(file({ stream: () => Readable.from([Buffer.from('not an image')]) }), 'article'),
 			BadRequestException,
 			Message.INVALID_IMAGE,
 		);
@@ -95,7 +95,7 @@ describe('saveUpload', () => {
 			.jpeg({ quality: 10 })
 			.toBuffer();
 		await expectHttpError(
-			saveUpload(file({ stream: () => Readable.from([huge]) }), 'product'),
+			saveUpload(file({ stream: () => Readable.from([huge]) }), 'article'),
 			BadRequestException,
 			Message.IMAGE_TOO_MANY_PIXELS,
 		);
@@ -104,12 +104,12 @@ describe('saveUpload', () => {
 
 	it('a wrong type → BAD_REQUEST PROVIDE_ALLOWED_FORMAT, with the file label when given', async () => {
 		await expectHttpError(
-			saveUpload(file({ mimetype: 'image/gif' }), 'product'),
+			saveUpload(file({ mimetype: 'image/gif' }), 'article'),
 			BadRequestException,
 			Message.PROVIDE_ALLOWED_FORMAT,
 		);
 		await expectHttpError(
-			saveUpload(file({ mimetype: 'text/plain' }), 'product', '(file 2: a.txt)'),
+			saveUpload(file({ mimetype: 'text/plain' }), 'article', '(file 2: a.txt)'),
 			BadRequestException,
 			`${Message.PROVIDE_ALLOWED_FORMAT} (file 2: a.txt)`,
 		);
@@ -120,7 +120,7 @@ describe('saveUpload', () => {
 	});
 
 	it('no file name → BAD_REQUEST UPLOAD_FAILED', async () => {
-		await expectHttpError(saveUpload(file({ filename: '' }), 'product'), BadRequestException, Message.UPLOAD_FAILED);
+		await expectHttpError(saveUpload(file({ filename: '' }), 'article'), BadRequestException, Message.UPLOAD_FAILED);
 	});
 
 	it('a file over the size limit (graphql-upload 413) → BAD_REQUEST FILE_TOO_LARGE, partial file removed', async () => {
@@ -132,7 +132,7 @@ describe('saveUpload', () => {
 				},
 			});
 		await expectHttpError(
-			saveUpload(file({ stream: tooLarge }), 'product'),
+			saveUpload(file({ stream: tooLarge }), 'article'),
 			BadRequestException,
 			Message.FILE_TOO_LARGE,
 		);
@@ -147,7 +147,7 @@ describe('saveUpload', () => {
 				},
 			});
 		await expectHttpError(
-			saveUpload(file({ stream: broken }), 'product'),
+			saveUpload(file({ stream: broken }), 'article'),
 			InternalServerErrorException,
 			Message.UPLOAD_FAILED,
 		);
@@ -155,8 +155,8 @@ describe('saveUpload', () => {
 	});
 
 	it('removeUploads deletes saved files and ignores missing ones', async () => {
-		const url = await saveUpload(file(), 'product');
-		await removeUploads([url, 'uploads/product/missing.png']);
+		const url = await saveUpload(file(), 'article');
+		await removeUploads([url, 'uploads/article/missing.png']);
 		expect(savedFiles()).toEqual([]);
 	});
 });

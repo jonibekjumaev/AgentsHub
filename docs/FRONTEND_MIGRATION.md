@@ -148,7 +148,7 @@ All `update*` mutations follow one rule (B11):
 
 - **Leave a field out to keep it unchanged.** Don't send the whole object back with unchanged values set to `null`.
 - **`null` clears an optional field.** Allowed for: `memberFullName`, `memberDesc`, `memberEmail`, `memberTelegram`, `articleImage`, `productDemoUrl`, `productPrice` (see 3.5), `briefBudget`, `briefDeadline`.
-- **`null` on a required field is rejected** (`BAD_REQUEST`): `memberNick`, `memberPhone`, `memberImage`, `memberStatus`, `articleTitle`, `articleContent`, `articleStatus`, `commentContent`, `commentStatus`, `productStatus`, `productCategory`, `productPricing`, `productTitle`, `productTags`, `productImages`, `productDesc`, `briefCategory`, `briefStatus`, `briefTitle`, `briefContent`.
+- **`null` on a required field is rejected** (`BAD_REQUEST`): `memberNick`, `memberPhone`, `memberImage`, `memberStatus`, `articleTitle`, `articleContent`, `articleStatus`, `commentContent`, `commentStatus`, `productStatus`, `productCategory`, `productPricing`, `productTitle`, `productTags`, `productDesc`, `briefCategory`, `briefStatus`, `briefTitle`, `briefContent`.
 - `memberImage`: send `''` to remove the image (D-15), not `null`.
 
 **UI hint:** build update inputs from the fields the user actually changed (a "dirty fields" diff), and map "cleared optional input" to `null`.
@@ -167,10 +167,10 @@ All list queries take `{ page, limit, sort?, direction?, search }`:
 
 - **Money:** all prices and budgets are **USD**, with no currency field (D-06). `SUBSCRIPTION` product prices are **per month**. Show `$49 / month` for subscriptions, `$49` for one-time.
 - **Images:**
-  - Upload with `imageUploader(file, target)` / `imagesUploader(files, target)` (logged-in only). `target` is `"member"`, `"product"` or `"article"`; the old `"property"` → `BAD_REQUEST`.
+  - Upload with `imageUploader(file, target)` / `imagesUploader(files, target)` (logged-in only). `target` is `"member"` or `"article"`; `"product"` (agents have no images since D-61) and the old `"property"` → `BAD_REQUEST`.
   - Only `jpg`, `jpeg`, `png` (`"Please provide jpg, jpeg or png images!"`). Max 10 MB (`BAD_REQUEST` `"Image must be at most 10 MB!"`, D-36, D-41), max 10 files per request. A file that is not a readable image → `BAD_REQUEST` `"The file is not a readable image!"`; over 50 megapixels → `BAD_REQUEST` `"Image must be at most 50 megapixels!"` (D-41). Every user mistake is `BAD_REQUEST`; only a server fault is `INTERNAL_SERVER_ERROR` `Upload failed!`. `imagesUploader` adds ` (file N: name)` to the message.
   - An uploaded image that no saved form uses is deleted after 24 h by a cleanup script (D-36): upload, then save the form.
-  - The result is a path like `uploads/product/<uuid>.webp`; prefix it with the API origin to show it. Since D-41 every upload is stored as a WebP of at most 1600 px on its longer side, upright, without EXIF/GPS: a preview made from the local file can differ slightly from the stored image.
+  - The result is a path like `uploads/member/<uuid>.webp`; prefix it with the API origin to show it. Since D-41 every upload is stored as a WebP of at most 1600 px on its longer side, upright, without EXIF/GPS: a preview made from the local file can differ slightly from the stored image.
   - `memberImage` is `''` when the member has no picture: **show a placeholder** (D-15).
 - **Dates** are ISO strings in UTC (`DateTime`). Show them in the viewer's time zone.
 
@@ -198,7 +198,7 @@ Use this as a find-and-replace list for queries, fragments, types and route name
 
 | Nestar | AgentsHub |
 |---|---|
-| `propertyStatus`, `propertyTitle`, `propertyPrice`, `propertyViews`, `propertyLikes`, `propertyComments`, `propertyRank`, `propertyImages`, `propertyDesc` | `productStatus`, `productTitle`, `productPrice` (now **nullable**, see 3.4), `productViews`, `productLikes`, `productComments`, `productRank`, `productImages`, `productDesc` |
+| `propertyStatus`, `propertyTitle`, `propertyPrice`, `propertyViews`, `propertyLikes`, `propertyComments`, `propertyRank`, `propertyImages`, `propertyDesc` | `productStatus`, `productTitle`, `productPrice` (now **nullable**, see 3.4), `productViews`, `productLikes`, `productComments`, `productRank`, `productDesc` (`productImages` was removed in D-61) |
 | `propertyType`, `propertyLocation`, `propertyAddress`, `propertySquare`, `propertyBeds`, `propertyRooms`, `propertyBarter`, `propertyRent`, `soldAt`, `constructedAt` | **removed** (D-10) |
 | — | new on `Product`: `productCategory: AgentCategory!`, `productPricing: ProductPricing!`, `productDemoUrl: String`, `productTags: [String!]` |
 | `Member.memberProperties` | `memberProducts` |
@@ -454,7 +454,6 @@ Removed (D-10): `locationList`, `typeList`, `roomsList`, `bedsList`, `options`, 
 | `productPricing` | required | `ProductPricing` |
 | `productPrice` | depends on pricing | see the D-03 table below |
 | `productDesc` | required | 20–3000 characters |
-| `productImages` | required | 1–10 uploaded image paths (max 10 since Step 13a) |
 | `productDemoUrl` | optional | `http://` or `https://` URL, max 500 |
 | `productTags` | optional | max 10 tags, each 1–30 characters with at least one non-space character. The API trims, lowercases and de-duplicates them; show the returned tags |
 
@@ -947,7 +946,7 @@ mutation ($input: AssistantInput!) {
     outOfScope      # the question was not about AgentsHub
     needsDetails    # the need was too vague: answer is one question back, no picks (D-60)
     contactSupport  # only a person can help: show the support contact under the answer (D-60)
-    picks { reason product { _id productTitle productImages productPricing productPrice memberData { memberNick } meLiked { myFavorite } } }
+    picks { reason product { _id productTitle productPricing productPrice memberData { memberNick } meLiked { myFavorite } } }
     brief { title content }   # a draft for the brief form when no agent fits; null otherwise
     loginRequired   # LIMIT_REACHED for a guest
     remainingToday

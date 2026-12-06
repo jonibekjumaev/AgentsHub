@@ -13,7 +13,7 @@ import {
 import { createScriptContext, isProduction, requireEnv, runScript, ScriptError } from './script-utils';
 
 /**
- * Step 13a item 9 (D-36): deletes uploaded images that no member, product or article references and that are
+ * Step 13a item 9 (D-36): deletes uploaded images that no member or article references and that are
  * older than 24 h. Run it from the repo root, on the machine whose uploads/ folder the API serves.
  *
  *   npm run clean:uploads             dry run: lists the orphans and their total size, deletes nothing
@@ -51,15 +51,11 @@ async function main(): Promise<void> {
 		console.log(`clean:uploads: database "${connection.db?.databaseName}" on ${connection.host}`);
 		console.log(`clean:uploads: ${apply ? 'APPLY: deleting orphans' : 'DRY RUN: nothing is deleted (add --apply)'}`);
 
-		// every document, whatever its status: a paused product or a blocked member may come back
-		const [members, products, boardArticles] = await Promise.all([
+		// every document, whatever its status: a blocked member or a hidden article may come back
+		const [members, boardArticles] = await Promise.all([
 			connection
 				.collection('members')
 				.find({}, { projection: { memberImage: 1 } })
-				.toArray(),
-			connection
-				.collection('products')
-				.find({}, { projection: { productImages: 1 } })
 				.toArray(),
 			connection
 				.collection('boardArticles')
@@ -68,7 +64,6 @@ async function main(): Promise<void> {
 		]);
 		const references = collectReferences({
 			members: members as { memberImage?: unknown }[],
-			products: products as { productImages?: unknown }[],
 			boardArticles: boardArticles as { articleImage?: unknown }[],
 		});
 

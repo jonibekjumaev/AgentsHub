@@ -7,9 +7,6 @@ import { ProductPricing, ProductStatus } from '../../apps/agentshub-api/src/libs
 /** Every seed member's nick starts with this; the seed deletes and recreates exactly these members and their data. */
 export const seedNickPrefix = 'seed_';
 
-/** Placeholder images in scripts/seed/images/, copied into uploads/product/ under the same names. */
-export const seedImages = ['seed-product-1.png', 'seed-product-2.png', 'seed-product-3.png'];
-
 export interface SeedMember {
 	nick: string;
 	type: MemberType.CREATOR | MemberType.USER;
@@ -97,7 +94,6 @@ export interface SeedProduct {
 	desc: string;
 	tags: string[];
 	demoUrl?: string;
-	images: number[]; // indexes into seedImages
 	status?: ProductStatus.PAUSED | ProductStatus.DELETE; // set through updateProduct after create (D-16)
 }
 
@@ -111,7 +107,6 @@ export const seedProducts: SeedProduct[] = [
 		desc: 'Answers customer questions from your help center and hands complex tickets to a human.',
 		tags: ['support', 'tickets', 'zendesk'],
 		demoUrl: 'https://example.com/demo/helpdesk-copilot',
-		images: [0, 1],
 	},
 	{
 		creator: 'seed_nova',
@@ -121,7 +116,6 @@ export const seedProducts: SeedProduct[] = [
 		title: 'Lead Qualifier',
 		desc: 'Scores inbound leads from web forms and books meetings for the best ones.',
 		tags: ['sales', 'crm', 'leads'],
-		images: [1],
 	},
 	{
 		creator: 'seed_nova',
@@ -130,7 +124,6 @@ export const seedProducts: SeedProduct[] = [
 		title: 'FAQ Bot Starter',
 		desc: 'A free starter agent that answers the twenty most common store questions.',
 		tags: ['support', 'faq'],
-		images: [2],
 	},
 	{
 		creator: 'seed_orbit',
@@ -141,7 +134,6 @@ export const seedProducts: SeedProduct[] = [
 		desc: 'Reads incoming invoices, extracts totals and routes them for approval.',
 		tags: ['finance', 'automation', 'ocr'],
 		demoUrl: 'https://example.com/demo/invoice-router',
-		images: [0],
 	},
 	{
 		creator: 'seed_orbit',
@@ -150,7 +142,6 @@ export const seedProducts: SeedProduct[] = [
 		title: 'Weekly KPI Analyst',
 		desc: 'Builds a weekly KPI report from your spreadsheets and explains what changed.',
 		tags: ['analytics', 'reports', 'sheets'],
-		images: [1, 2],
 	},
 	{
 		creator: 'seed_orbit',
@@ -160,7 +151,6 @@ export const seedProducts: SeedProduct[] = [
 		title: 'Inbox Triage',
 		desc: 'Sorts a shared inbox into labels and drafts replies for routine requests.',
 		tags: ['email', 'automation'],
-		images: [2],
 		status: ProductStatus.PAUSED,
 	},
 	{
@@ -172,7 +162,6 @@ export const seedProducts: SeedProduct[] = [
 		desc: 'Turns an outline and a few links into an on-brand blog draft ready for editing.',
 		tags: ['content', 'blog', 'seo'],
 		demoUrl: 'https://example.com/demo/blog-drafter',
-		images: [0, 2],
 	},
 	{
 		creator: 'seed_pixel',
@@ -182,7 +171,6 @@ export const seedProducts: SeedProduct[] = [
 		title: 'Ad Copy Studio',
 		desc: 'Writes and A/B-tests ad copy variants for search and social campaigns.',
 		tags: ['marketing', 'ads', 'copywriting'],
-		images: [1],
 	},
 	{
 		creator: 'seed_pixel',
@@ -191,7 +179,6 @@ export const seedProducts: SeedProduct[] = [
 		title: 'Hashtag Helper',
 		desc: 'Suggests relevant hashtags and posting times for each social post.',
 		tags: ['social', 'marketing'],
-		images: [2],
 		status: ProductStatus.DELETE,
 	},
 	{
@@ -202,7 +189,6 @@ export const seedProducts: SeedProduct[] = [
 		title: 'Grammar Coach',
 		desc: 'Corrects learner essays and explains each grammar mistake in simple words.',
 		tags: ['education', 'language', 'writing'],
-		images: [0],
 	},
 	{
 		creator: 'seed_quill',
@@ -212,7 +198,6 @@ export const seedProducts: SeedProduct[] = [
 		desc: 'Plans a full online course with lessons, quizzes and a weekly schedule.',
 		tags: ['education', 'courses'],
 		demoUrl: 'https://example.com/demo/course-builder',
-		images: [1, 2],
 	},
 	{
 		creator: 'seed_quill',
@@ -221,7 +206,6 @@ export const seedProducts: SeedProduct[] = [
 		title: 'Meeting Notes Taker',
 		desc: 'Summarizes meeting transcripts into decisions, owners and next steps.',
 		tags: ['productivity', 'meetings'],
-		images: [0],
 	},
 ];
 

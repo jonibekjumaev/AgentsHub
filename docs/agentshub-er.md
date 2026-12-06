@@ -78,7 +78,6 @@ Removed from Nestar: `memberAddress`, `memberProperties`.
 | productComments | int | NN | | default 0 |
 | productRank | int | NN | | default 0 |
 | productRankPosition | int | | | place among ranked ACTIVE products, 1 = top; set by the nightly batch, missing = not ranked (D-37) |
-| productImages | string[] | NN | | 1–10 images |
 | productDesc | string | NN | | required, 20–3000 characters: a listing needs a description, and semantic search relies on it (D-18, D-52). Can't be cleared on update |
 | memberId | ObjectId | NN | FK → members | owner, must be a CREATOR |
 | deletedAt | date | | | |

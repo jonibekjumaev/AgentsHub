@@ -167,7 +167,6 @@ async function main(): Promise<void> {
 				productPricing: fixture.pricing,
 				...(fixture.price !== undefined && { productPrice: fixture.price }),
 				productTitle: fixture.title,
-				productImages: ['uploads/product/eval.png'],
 				productDesc: fixture.desc,
 				productTags: fixture.tags,
 				productRank: fixture.rank,

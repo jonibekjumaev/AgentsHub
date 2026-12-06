@@ -11,7 +11,6 @@ const product = {
 	productPricing: ProductPricing.ONE_TIME,
 	productTitle: 'Lead qualifier',
 	productPrice: 49,
-	productImages: ['uploads/product/a.png'],
 	productDesc: 'Qualifies inbound leads over Telegram.',
 };
 const update = { _id: new Types.ObjectId().toHexString() };
@@ -88,16 +87,6 @@ describe.each([
 		expect(await invalidFields(cls, { ...base, productTitle: 'a'.repeat(100) })).toEqual([]);
 	});
 
-	it('productImages needs at least 1 image', async () => {
-		expect(await invalidFields(cls, { ...base, productImages: [] })).toEqual(['productImages']);
-	});
-
-	it('productImages has at most 10 images (Step 13a item 8)', async () => {
-		const images = (count: number) => Array.from({ length: count }, (_, i) => `uploads/product/${i}.png`);
-		expect(await invalidFields(cls, { ...base, productImages: images(10) })).toEqual([]);
-		expect(await invalidFields(cls, { ...base, productImages: images(11) })).toEqual(['productImages']);
-	});
-
 	it('productPrice must be a number when sent; the D-03 pricing rule itself is checked in ProductService', async () => {
 		expect(await invalidFields(cls, { ...base, productPrice: '49' })).toEqual(['productPrice']);
 		expect(await invalidFields(cls, { ...base, productPrice: null })).toEqual([]);
@@ -105,12 +94,9 @@ describe.each([
 });
 
 describe('ProductInput only', () => {
-	it.each(['productCategory', 'productPricing', 'productTitle', 'productImages', 'productDesc'])(
-		'requires %s',
-		async (field) => {
-			expect(await invalidFields(ProductInput, without(product, field))).toEqual([field]);
-		},
-	);
+	it.each(['productCategory', 'productPricing', 'productTitle', 'productDesc'])('requires %s', async (field) => {
+		expect(await invalidFields(ProductInput, without(product, field))).toEqual([field]);
+	});
 
 	// GraphQL rejects unknown enum values first; this protects seed/create-admin, which validate with the DTO
 	it.each(['productCategory', 'productPricing'])('rejects an unknown %s value (Step 13: @IsEnum)', async (field) => {
@@ -129,17 +115,12 @@ describe('ProductUpdate only', () => {
 		expect(await invalidFields(ProductUpdate, { _id: 'abc' })).toEqual(['_id']);
 	});
 
-	it.each([
-		'productCategory',
-		'productStatus',
-		'productPricing',
-		'productTitle',
-		'productTags',
-		'productImages',
-		'productDesc',
-	])('rejects null for %s (B11, D-18)', async (field) => {
-		expect(await invalidFields(ProductUpdate, { ...update, [field]: null })).toEqual([field]);
-	});
+	it.each(['productCategory', 'productStatus', 'productPricing', 'productTitle', 'productTags', 'productDesc'])(
+		'rejects null for %s (B11, D-18)',
+		async (field) => {
+			expect(await invalidFields(ProductUpdate, { ...update, [field]: null })).toEqual([field]);
+		},
+	);
 
 	it("rejects '' for productDesc: the description can't be cleared (D-18)", async () => {
 		expect(await invalidFields(ProductUpdate, { ...update, productDesc: '' })).toEqual(['productDesc']);

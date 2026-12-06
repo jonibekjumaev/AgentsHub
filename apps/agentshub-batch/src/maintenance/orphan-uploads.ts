@@ -1,8 +1,8 @@
 import { validUploadTargets } from '../../../agentshub-api/src/libs/config';
 
 /**
- * Step 13a item 9 (D-36): files in uploads/<member|product|article>/ that no document references.
- * An upload is saved before the form that uses it (imageUploader, then createProduct / updateMember …), so a
+ * Step 13a item 9 (D-36): files in uploads/<member|article>/ (and the retired uploads/product/, D-61) that no
+ * document references. An upload is saved before the form that uses it (imageUploader, then updateMember …), so a
  * cancelled form leaves a file nobody points to. Files younger than `minAgeMs` are kept: their form may still
  * be open. uploads/property/ (old Nestar images, D-13) is never touched.
  */
@@ -10,21 +10,25 @@ export const orphanMinAgeMs = 24 * 60 * 60 * 1000;
 
 export type UploadFile = { path: string; mtimeMs: number; size: number };
 
-/** The upload folders that are scanned, e.g. `uploads/product` */
-export const scannedUploadDirs = validUploadTargets.map((target) => `uploads/${target}`);
+/**
+ * Upload folders no form writes to any more. Nothing references their files, so they are all orphans and are cleaned
+ * like any other: uploads/product/ since agents have no images (D-61).
+ */
+export const retiredUploadDirs = ['uploads/product'];
+
+/** The upload folders that are scanned, e.g. `uploads/member` */
+export const scannedUploadDirs = [...validUploadTargets.map((target) => `uploads/${target}`), ...retiredUploadDirs];
 
 /** Normalizes a stored reference ("uploads/product/a.png", "/uploads/product/a.png", "uploads\\product\\a.png"). */
 export const normalizeUploadPath = (value: string): string => value.replace(/\\/g, '/').replace(/^\/+/, '');
 
-/** Every image path the documents point to: memberImage, productImages, articleImage. */
+/** Every image path the documents point to: memberImage, articleImage (agents have no images, D-61). */
 export const collectReferences = (docs: {
 	members: { memberImage?: unknown }[];
-	products: { productImages?: unknown }[];
 	boardArticles: { articleImage?: unknown }[];
 }): Set<string> => {
 	const values: unknown[] = [
 		...docs.members.map((doc) => doc.memberImage),
-		...docs.products.flatMap((doc) => (Array.isArray(doc.productImages) ? (doc.productImages as unknown[]) : [])),
 		...docs.boardArticles.map((doc) => doc.articleImage),
 	];
 	return new Set(

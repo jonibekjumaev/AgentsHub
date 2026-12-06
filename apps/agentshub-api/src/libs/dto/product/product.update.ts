@@ -1,7 +1,6 @@
 import { Field, Float, InputType } from '@nestjs/graphql';
 import {
 	ArrayMaxSize,
-	ArrayMinSize,
 	IsArray,
 	IsEnum,
 	IsMongoId,
@@ -22,7 +21,6 @@ import {
 	productDemoUrlMaxLength,
 	productDescMaxLength,
 	productDescMinLength,
-	productImagesMaxCount,
 	productTagMaxLength,
 	productTagsMaxCount,
 } from '../../config';
@@ -78,13 +76,6 @@ export class ProductUpdate {
 	@Matches(/\S/, { each: true, message: 'each tag must contain a non-space character' })
 	@Field(() => [String], { nullable: true })
 	productTags?: string[];
-
-	@ValidateIf((o: ProductUpdate) => o.productImages !== undefined) // reject null and []: at least 1 image
-	@IsArray()
-	@ArrayMinSize(1)
-	@ArrayMaxSize(productImagesMaxCount)
-	@Field(() => [String], { nullable: true })
-	productImages?: string[];
 
 	@ValidateIf((o: ProductUpdate) => o.productDesc !== undefined) // reject null and '': the description can't be cleared (D-18)
 	@IsString()

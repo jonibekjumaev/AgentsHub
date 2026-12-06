@@ -1417,3 +1417,19 @@
   3. The language rule gets an example: product terms only ("Google Maps reviews") follow `<site_language>`, even when the words are English.
   4. The creator brief fact says how: a second account of the buyer type, with its own phone number (`memberPhone` is unique).
   - Two eval regexes were too narrow for correct answers (`s-unknown-en`, `s-payments-uz`) and accept them now.
+
+## D-61 — Agents have no images
+
+**Status:** Accepted
+
+- **Context:** The agent card (home, catalog) became text-first: title, creator, category, tags and price, no picture. Images were still required when creating an agent (1–10), and still shown in six smaller places: the detail page gallery, the thumbnails of the creator's other agents, the SEO preview image, the dashboard's Recent agents and My agents table, the creator profile and the assistant's pick rows. Creators had to upload a picture the main surfaces never show, and most AI agents have nothing to photograph.
+- **Options:** A. keep images, but optional; B. remove them everywhere.
+- **Decision:** B.
+  - `productImages` leaves the schema, `ProductInput`, `ProductUpdate` and the `Product` GraphQL type; `productImagesMaxCount` is gone. `"product"` is no longer an upload target, so `imageUploader(…, "product")` → `BAD_REQUEST`.
+  - The client drops the image step from the create/edit form and every place that showed an agent image. Where a thumbnail was, an icon by category is shown; the detail page has no gallery. The detail page sends no `og:image`, like every other page without a picture of its own.
+  - Old data: the legacy-data maintenance job unsets `productImages`; `uploads/product/` is a retired folder: nothing references its files, so the orphan cleanup (D-36) deletes them after 24 h. The seed no longer copies placeholder images.
+- **Reason:** One less required step for a creator, and no picture that adds nothing: the title, description, tags and demo link say what an agent does. Option A would keep a field most listings leave empty and two layouts (with and without images) to maintain.
+- **Consequence:**
+  - The GraphQL type changes (`productImages` is gone), so the client and the API ship together.
+  - Run the legacy-data job, then `clean:uploads -- --apply`, after deploying.
+  - Images can return later as an optional field (screenshots of the agent's own UI); that is a new decision, not a rollback.

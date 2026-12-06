@@ -66,11 +66,6 @@ const ProductSchema = new Schema(
 			type: Number,
 		},
 
-		productImages: {
-			type: [String],
-			required: true,
-		},
-
 		productDesc: {
 			type: String,
 			required: true,

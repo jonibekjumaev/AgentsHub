@@ -1,5 +1,3 @@
-import fs from 'fs';
-import path from 'path';
 import { ClientSession, Connection, Types } from 'mongoose';
 import moment from 'moment';
 import { BoardArticleService } from '../../apps/agentshub-api/src/components/board-article/board-article.service';
@@ -27,7 +25,6 @@ import {
 	seedBriefViews,
 	seedComments,
 	seedFollows,
-	seedImages,
 	seedMemberLikes,
 	seedMembers,
 	seedMemberViews,
@@ -72,7 +69,6 @@ async function main(): Promise<void> {
 				productPrice: product.price,
 				productDemoUrl: product.demoUrl,
 				productTags: product.tags,
-				productImages: product.images.map((index) => `uploads/product/${seedImages[index]}`),
 				productDesc: product.desc,
 			}),
 		),
@@ -100,8 +96,6 @@ async function main(): Promise<void> {
 
 		const removed = await removeSeedData(connection);
 		console.log('seed: removed previous seed data', removed);
-
-		copySeedImages();
 
 		const memberService = app.get(MemberService);
 		const productService = app.get(ProductService);
@@ -353,13 +347,6 @@ async function removeSeedData(connection: Connection): Promise<Record<string, nu
 	});
 
 	return removed;
-}
-
-/** Copies the placeholder images into uploads/product/ (overwriting earlier seed copies; the names are fixed). */
-function copySeedImages(): void {
-	const target = path.resolve('uploads', 'product');
-	fs.mkdirSync(target, { recursive: true });
-	for (const image of seedImages) fs.copyFileSync(path.join(__dirname, 'images', image), path.join(target, image));
 }
 
 async function printSummary(

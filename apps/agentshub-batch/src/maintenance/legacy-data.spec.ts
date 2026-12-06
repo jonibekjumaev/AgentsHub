@@ -42,7 +42,6 @@ const validProduct = {
 	productPrice: 10,
 	productTitle: 'Bot',
 	productDesc: 'desc',
-	productImages: [],
 	productViews: 0,
 	productLikes: 0,
 	productComments: 0,
@@ -109,10 +108,16 @@ describe('legacy data migration planner (B22, D-34)', () => {
 			expect(toUpdate(planFix('products', validProduct))).toBeNull();
 		});
 
-		it('missing category → OTHER, SOLD → PAUSED, missing images and counters', () => {
-			const doc = omit(validProduct, 'productCategory', 'productImages', 'productRank');
+		it('missing category → OTHER, SOLD → PAUSED, missing counters', () => {
+			const doc = omit(validProduct, 'productCategory', 'productRank');
 			expect(toUpdate(planFix('products', { ...doc, productStatus: 'SOLD' }))).toEqual({
-				$set: { productCategory: 'OTHER', productStatus: 'PAUSED', productImages: [], productRank: 0 },
+				$set: { productCategory: 'OTHER', productStatus: 'PAUSED', productRank: 0 },
+			});
+		});
+
+		it('drops the old productImages: agents have no images (D-61)', () => {
+			expect(toUpdate(planFix('products', { ...validProduct, productImages: ['uploads/product/a.png'] }))).toEqual({
+				$unset: { productImages: '' },
 			});
 		});
 

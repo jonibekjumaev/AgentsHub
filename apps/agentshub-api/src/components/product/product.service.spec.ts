@@ -97,7 +97,6 @@ describe('ProductService', () => {
 			productPricing: ONE_TIME,
 			productTitle: 'Lead qualifier',
 			productPrice: 10,
-			productImages: ['uploads/product/a.png'],
 			productDesc: 'Qualifies inbound leads over Telegram.',
 			memberId: ownerId,
 			...fields,
@@ -754,7 +753,6 @@ describe('ProductService', () => {
 				productCategory: AgentCategory.SALES,
 				productPricing: FREE,
 				productTitle: 'Bot',
-				productImages: ['uploads/product/a.png'],
 				productDesc: 'Answers calls.',
 				memberId: ownerId,
 			});
@@ -870,7 +868,6 @@ describe('ProductService', () => {
 				productCategory: AgentCategory.SALES,
 				productPricing: FREE,
 				productTitle: 'Bot',
-				productImages: ['uploads/product/a.png'],
 				productDesc: 'Answers calls.',
 				memberId: ownerId,
 				...fields,
