@@ -1,7 +1,6 @@
 import { Field, InputType } from '@nestjs/graphql';
 import {
 	IsBoolean,
-	IsEmail,
 	IsEnum,
 	IsMongoId,
 	IsNotEmpty,
@@ -15,16 +14,14 @@ import {
 import { MemberStatus } from '../../enums/member.enum';
 import { Message } from '../../enums/common.enum';
 import type { ObjectId } from '../../types/common';
-import { e164PhoneRegex, memberDescMaxLength, memberEmailMaxLength, telegramUsernameRegex } from '../../config';
+import { memberDescMaxLength, telegramUsernameRegex } from '../../config';
 
+/**
+ * The phone number and email are not here (D-68): they are verified identities now, changed only through a code sent
+ * to the new one (VerificationModule). memberPhone / memberEmail in an update → GRAPHQL_VALIDATION_FAILED.
+ */
 @InputType()
 export class MemberUpdate {
-	@ValidateIf((o: MemberUpdate) => o.memberPhone !== undefined) // reject null: the field is required (B11)
-	@IsString()
-	@Matches(e164PhoneRegex, { message: Message.INVALID_PHONE }) // E.164 (D-25)
-	@Field(() => String, { nullable: true })
-	memberPhone?: string;
-
 	@ValidateIf((o: MemberUpdate) => o.memberNick !== undefined) // reject null: the field is required
 	@IsString()
 	@Length(3, 12)
@@ -40,13 +37,6 @@ export class MemberUpdate {
 	@IsString()
 	@Field(() => String, { nullable: true })
 	memberImage?: string;
-
-	// Returned only to logged-in members (D-07, D-23). Send null to remove the contact.
-	@IsOptional()
-	@IsEmail({}, { message: Message.INVALID_EMAIL })
-	@MaxLength(memberEmailMaxLength, { message: Message.INVALID_EMAIL })
-	@Field(() => String, { nullable: true })
-	memberEmail?: string;
 
 	@IsOptional()
 	@Matches(telegramUsernameRegex, { message: Message.INVALID_TELEGRAM })
@@ -67,6 +57,7 @@ export class MemberUpdate {
 	deletedAt?: Date;
 }
 
+/** Admins can't set a phone number or email either (D-68): an unverified one could take over the account. */
 @InputType()
 export class MemberUpdateByAdmin {
 	@IsNotEmpty()
@@ -78,12 +69,6 @@ export class MemberUpdateByAdmin {
 	@IsEnum(MemberStatus)
 	@Field(() => MemberStatus, { nullable: true })
 	memberStatus?: MemberStatus;
-
-	@ValidateIf((o: MemberUpdateByAdmin) => o.memberPhone !== undefined) // reject null: the field is required (B11)
-	@IsString()
-	@Matches(e164PhoneRegex, { message: Message.INVALID_PHONE }) // E.164 (D-25)
-	@Field(() => String, { nullable: true })
-	memberPhone?: string;
 
 	@ValidateIf((o: MemberUpdateByAdmin) => o.memberNick !== undefined) // reject null: the field is required
 	@IsString()
@@ -100,13 +85,6 @@ export class MemberUpdateByAdmin {
 	@IsString()
 	@Field(() => String, { nullable: true })
 	memberImage?: string;
-
-	// Returned only to logged-in members (D-07, D-23). Send null to remove the contact.
-	@IsOptional()
-	@IsEmail({}, { message: Message.INVALID_EMAIL })
-	@MaxLength(memberEmailMaxLength, { message: Message.INVALID_EMAIL })
-	@Field(() => String, { nullable: true })
-	memberEmail?: string;
 
 	@IsOptional()
 	@Matches(telegramUsernameRegex, { message: Message.INVALID_TELEGRAM })

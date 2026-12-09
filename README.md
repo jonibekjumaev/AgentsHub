@@ -14,6 +14,7 @@ This backend is a NestJS 10 monorepo with Apollo GraphQL (code-first) and MongoD
 - [`docs/decisions.md`](docs/decisions.md): design decisions (D-01 …)
 - [`docs/migration-audit.md`](docs/migration-audit.md): checklist for converting the Nestar code
 - [`CLAUDE.md`](CLAUDE.md): architecture, conventions and commands
+- [`docs/DEPLOY.md`](docs/DEPLOY.md): production with Docker Compose, nginx and Atlas (D-69)
 
 ## Setup
 

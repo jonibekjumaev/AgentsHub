@@ -13,7 +13,8 @@ export enum Message {
 	BAD_REQUEST = 'Bad Request',
 	INVALID_MONGO_ID = 'must be a mongodb id', // prefixed with the argument name, like class-validator's @IsMongoId message (B18)
 
-	USED_MEMBER_NICK_OR_PHONE = 'Already used member nick or phone',
+	USED_MEMBER_NICK_OR_PHONE = 'Already used member nick, phone number or email',
+	TARGET_ALREADY_REGISTERED = 'An account with this phone number or email already exists. Log in or reset your password!',
 	INVALID_CREDENTIALS = 'Wrong member nick or password!',
 	TOO_MANY_LOGIN_ATTEMPTS = 'Too many failed logins. Try again in a few minutes!',
 	BLOCKED_USER = 'You have been blocked!',
@@ -33,6 +34,13 @@ export enum Message {
 	CHAT_RATE_LIMITED = 'You can send at most 1 message per second!',
 	INVALID_EMAIL = 'Please provide a valid email of at most 254 characters!',
 	INVALID_PHONE = 'Phone number must be in international format, e.g. +998901234567 (8 to 15 digits)!',
+	VERIFICATION_CODE_INVALID = 'Wrong or expired code. Check it or request a new one!',
+	VERIFICATION_TOKEN_INVALID = 'Your verification has expired. Verify again!',
+	VERIFICATION_RESEND_WAIT = 'Wait a minute before requesting a new code!',
+	TOO_MANY_VERIFICATION_REQUESTS = 'Too many codes requested. Try again later!',
+	NOT_ON_TELEGRAM = 'This phone number is not on Telegram. Choose email instead!',
+	VERIFICATION_UNAVAILABLE = 'Codes cannot be sent right now. Try again later!',
+	CHANNEL_UNCHANGED = 'This phone number or email is already confirmed on your account!',
 	INVALID_TELEGRAM = 'Telegram username must be 5 to 32 Latin letters, digits or underscores, starting with a letter, without @!',
 
 	USED_PRODUCT_TITLE = 'A product with this title already exists for this creator!',

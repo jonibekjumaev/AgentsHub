@@ -13,6 +13,7 @@ import { OfferModule } from './offer/offer.module';
 import { ChatModule } from './chat/chat.module';
 import { NotificationModule } from './notification/notification.module';
 import { AssistantModule } from './assistant/assistant.module';
+import { VerificationModule } from './verification/verification.module';
 
 @Module({
 	imports: [
@@ -30,6 +31,7 @@ import { AssistantModule } from './assistant/assistant.module';
 		ChatModule,
 		NotificationModule,
 		AssistantModule,
+		VerificationModule,
 	],
 })
 export class ComponentsModule {}

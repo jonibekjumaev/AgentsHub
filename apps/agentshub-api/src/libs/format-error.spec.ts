@@ -68,6 +68,11 @@ describe('formatGraphqlError', () => {
 		expect(tooMany.extensions).toEqual({ code: 'TOO_MANY_REQUESTS' });
 	});
 
+	it('503 gets SERVICE_UNAVAILABLE (D-68 verification codes)', () => {
+		const down = formatGraphqlError(nestError('INTERNAL_SERVER_ERROR', { message: 'x' }, 503), new Error());
+		expect(down.extensions).toEqual({ code: 'SERVICE_UNAVAILABLE' });
+	});
+
 	it('redacts passwords echoed by graphql-js (S15)', () => {
 		const error: GraphQLFormattedError = {
 			message: 'Variable "$i" got invalid value { memberPassword: "secret1" }',

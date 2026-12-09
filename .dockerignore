@@ -1,0 +1,15 @@
+# Only what the build needs goes into the build context (Dockerfile).
+node_modules
+dist
+coverage
+uploads
+eval-results
+.git
+.vscode
+.claude
+docs
+deploy
+# never bake secrets into an image: the production env comes from deploy/api.env at run time
+.env
+.env.*
+!.env.example

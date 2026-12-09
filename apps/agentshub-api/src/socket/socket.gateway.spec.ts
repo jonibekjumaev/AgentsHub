@@ -8,13 +8,14 @@ import { Message } from '../libs/enums/common.enum';
 import { MemberStatus, MemberType } from '../libs/enums/member.enum';
 import { SocketGateway } from './socket.gateway';
 
-type FakeClient = WebSocket & { sent: Record<string, unknown>[] };
+type FakeClient = WebSocket & { sent: Record<string, unknown>[]; close: jest.Mock };
 
 const fakeClient = (): FakeClient => {
 	const sent: Record<string, unknown>[] = [];
 	return {
 		readyState: WebSocket.OPEN,
 		send: (data: string) => sent.push(JSON.parse(data) as Record<string, unknown>),
+		close: jest.fn(),
 		sent,
 	} as unknown as FakeClient;
 };
@@ -27,6 +28,9 @@ const member = {
 	memberPassword: 'never sent',
 	memberPhone: '+998901234567',
 };
+
+/** D-68: generation 0 also matches members stored before the field existed */
+const GEN0 = { memberTokenVersion: { $in: [0, null] } };
 
 const request = (token?: string) => ({ url: token ? `/?token=${token}` : '/' }) as IncomingMessage;
 
@@ -48,7 +52,7 @@ describe('SocketGateway (D-19, D-35, Step 13a item 6)', () => {
 
 	beforeEach(() => {
 		memberModel = createMockModel();
-		verifyToken = jest.fn().mockResolvedValue({ _id: member._id });
+		verifyToken = jest.fn().mockResolvedValue({ _id: member._id, tokenVersion: 0 });
 		gateway = new SocketGateway({ verifyToken } as unknown as AuthService, memberModel as never);
 		clients = new Set();
 		gateway.server = { clients } as never;
@@ -57,7 +61,7 @@ describe('SocketGateway (D-19, D-35, Step 13a item 6)', () => {
 	it('condition 7: a valid token of an ACTIVE member connects as that member, with public fields only (condition 1)', async () => {
 		memberModel.resolve('findOne', member);
 		const client = await connect('token');
-		expect(memberModel.findOne).toHaveBeenCalledWith({ _id: member._id, memberStatus: MemberStatus.ACTIVE });
+		expect(memberModel.findOne).toHaveBeenCalledWith({ _id: member._id, memberStatus: MemberStatus.ACTIVE, ...GEN0 });
 
 		memberModel.resolve('findOne', { _id: member._id });
 		await gateway.handleMessage(client, 'hi');
@@ -121,7 +125,11 @@ describe('SocketGateway (D-19, D-35, Step 13a item 6)', () => {
 
 		memberModel.resolve('findOne', null); // blocked by an admin meanwhile
 		await gateway.handleMessage(client, 'still here?');
-		expect(memberModel.findOne).toHaveBeenLastCalledWith({ _id: member._id, memberStatus: MemberStatus.ACTIVE });
+		expect(memberModel.findOne).toHaveBeenLastCalledWith({
+			_id: member._id,
+			memberStatus: MemberStatus.ACTIVE,
+			...GEN0,
+		});
 		expect(errors(client)).toEqual([Message.NOT_AUTHENTICATED]);
 		expect(messages(client)).toEqual([]);
 
@@ -130,6 +138,38 @@ describe('SocketGateway (D-19, D-35, Step 13a item 6)', () => {
 		await gateway.handleMessage(client, 'again');
 		expect(memberModel.findOne.mock.calls.length).toBe(reads);
 		expect(errors(client)).toEqual([Message.NOT_AUTHENTICATED, Message.NOT_AUTHENTICATED]);
+	});
+
+	it('D-68: a token from before the last password change connects as a guest', async () => {
+		verifyToken.mockResolvedValue({ _id: member._id, tokenVersion: 1 });
+		memberModel.resolve('findOne', null); // the member is at generation 2 now
+		const client = await connect('old-token');
+
+		expect(memberModel.findOne).toHaveBeenCalledWith({
+			_id: member._id,
+			memberStatus: MemberStatus.ACTIVE,
+			memberTokenVersion: 1,
+		});
+		await gateway.handleMessage(client, 'hi');
+		expect(errors(client)).toEqual([Message.NOT_AUTHENTICATED]);
+	});
+
+	it("D-68: endSessions closes the member's sockets and stops their pushes; others stay", async () => {
+		memberModel.resolve('findOne', member);
+		const mine = await connect('token');
+		const other = { ...member, _id: new Types.ObjectId(), memberNick: 'bob' };
+		verifyToken.mockResolvedValue({ _id: other._id, tokenVersion: 0 });
+		memberModel.resolve('findOne', other);
+		const theirs = await connect('token-bob');
+		mine.sent.length = 0; // bob's "joined" info
+
+		gateway.endSessions(member._id);
+		gateway.publish([member._id, other._id], 'notification:new', {});
+
+		expect(mine.close.mock.calls).toEqual([[4001, 'Session ended']]);
+		expect(mine.sent).toEqual([]);
+		expect(theirs.close.mock.calls).toEqual([]);
+		expect(theirs.sent).toEqual([{ event: 'notification:new', data: {} }]);
 	});
 
 	it('item 6: a database error during the re-check refuses the message', async () => {

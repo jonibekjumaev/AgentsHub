@@ -42,13 +42,14 @@ These apply to every page. Build them once (API client, error handler, auth stor
 
 - **Token:** send `Authorization: Bearer <accessToken>` on every request when logged in. `signup` and `login` return the token in `Member.accessToken`. It expires after 30 days.
 - **The token only holds `_id`, `memberType` and `memberNick` (S9).** Don't decode it to fill the profile. Keep the `Member` returned by `login` / `signup` in your store, and after a page reload load it with **`getMe`** (D-33).
-- **Current member** (`getMe: Member!`, logged in, D-33): returns the member of the token, **with their own `memberEmail` / `memberTelegram`**. Call it on app start or page reload when a token is stored. It never returns an `accessToken`; keep the stored one.
+- **Current member** (`getMe: Member!`, logged in, D-33): returns the member of the token, **with their own `memberPhone` / `memberEmail` / `memberTelegram`**. Call it on app start or page reload when a token is stored. It never returns an `accessToken`; keep the stored one.
   - no token, expired / invalid token, deleted member → `UNAUTHENTICATED`: clear the token
   - blocked member → `FORBIDDEN` with `extensions.reason: "MEMBER_BLOCKED"`: clear the token, show the "blocked" screen
 - **Signup** (`signup(input: MemberInput!)`):
   - `memberType` is **required** and must be `USER` or `CREATOR` (D-14). `ADMIN` is rejected. The type can never change later, so a person who wants to both sell and post briefs needs two accounts (D-02). Make the choice explicit in the signup form ("I build AI agents" / "I need an AI agent").
-  - `memberNick` 3–12 characters, `memberPhone` E.164 (see 3.1), `memberPassword` at least 8 characters (see 3.1).
-  - Signup can't set email / Telegram; the member adds them later in the profile.
+  - `memberNick` 3–12 characters, `memberPassword` at least 8 characters (see 3.1).
+  - **D-68:** signup takes `verificationToken` (from `verifySignupCode`, see 3.1) instead of `memberPhone`. The member first picks where to get the code: Telegram (a phone number) or email. The phone number or email comes from the token; `memberAuthType` becomes `TELEGRAM` or `EMAIL`. Errors: `BAD_REQUEST` `"Your verification has expired. Verify again!"` (back to the code step).
+  - Signup can't set Telegram; the member adds it later in the profile.
 - **Login** (`login(input: LoginInput!)`): one error for every failed login (D-27):
   - unknown nick, deleted member or wrong password → `UNAUTHENTICATED`, message `"Wrong member nick or password!"`. There is **no** "unknown nick" state any more (`NO_MEMBER_NICK` is gone). Show one generic message.
   - a blocked member with the **correct** password → `FORBIDDEN`, `"You have been blocked!"`, `extensions.reason: "MEMBER_BLOCKED"` (D-33).
@@ -147,8 +148,8 @@ function handleGqlError(err: GqlError) {
 All `update*` mutations follow one rule (B11):
 
 - **Leave a field out to keep it unchanged.** Don't send the whole object back with unchanged values set to `null`.
-- **`null` clears an optional field.** Allowed for: `memberFullName`, `memberDesc`, `memberEmail`, `memberTelegram`, `articleImage`, `productDemoUrl`, `productPrice` (see 3.5), `briefBudget`, `briefDeadline`.
-- **`null` on a required field is rejected** (`BAD_REQUEST`): `memberNick`, `memberPhone`, `memberImage`, `memberStatus`, `articleTitle`, `articleContent`, `articleStatus`, `commentContent`, `commentStatus`, `productStatus`, `productCategory`, `productPricing`, `productTitle`, `productTags`, `productDesc`, `briefCategory`, `briefStatus`, `briefTitle`, `briefContent`.
+- **`null` clears an optional field.** Allowed for: `memberFullName`, `memberDesc`, `memberTelegram`, `articleImage`, `productDemoUrl`, `productPrice` (see 3.5), `briefBudget`, `briefDeadline`.
+- **`null` on a required field is rejected** (`BAD_REQUEST`): `memberNick`, `memberImage`, `memberStatus`, `articleTitle`, `articleContent`, `articleStatus`, `commentContent`, `commentStatus`, `productStatus`, `productCategory`, `productPricing`, `productTitle`, `productTags`, `productDesc`, `briefCategory`, `briefStatus`, `briefTitle`, `briefContent`.
 - `memberImage`: send `''` to remove the image (D-15), not `null`.
 
 **UI hint:** build update inputs from the fields the user actually changed (a "dirty fields" diff), and map "cleared optional input" to `null`.
@@ -249,7 +250,7 @@ Suggested labels: `CUSTOMER_SUPPORT` "Customer support", `DATA_ANALYSIS` "Data a
 | `getFavorities`, `getVisited` | same names, now return `Products` | logged in |
 | — | `getMe: Member!` | logged in (D-33) |
 | — | `getProfileVisitors(input: OrdinaryInquiry): ProfileVisitors` | USER, CREATOR (D-42) |
-| — | `changePassword(input: ChangePasswordInput!): Boolean!` | logged in |
+| — | `changePassword(input: ChangePasswordInput!): Member!` (with `accessToken`, D-68) | logged in |
 | — | `createBrief`, `updateBrief`, `getMyBriefs` | USER |
 | — | `getBrief(briefId)`, `getBriefs` | everyone |
 | — | `getBriefFacets(input: BISearch): BriefFacets`, `getOpenBriefStats: OpenBriefStats` | everyone (D-44) |
@@ -297,20 +298,57 @@ Old values (`propertyLikes`, `propertyViews`, `propertyRank`, `propertyPrice`, `
 | `updateMember(input)` with `memberPassword` | `updateMember(input)` without it | sending `memberPassword` → `GRAPHQL_VALIDATION_FAILED` |
 | — | `changePassword(input: { currentPassword, newPassword })` | logged in (D-24) |
 | `likeTargetMember(memberId)` | same | logged in |
+| — | `requestSignupCode(input: { channel, target })` | guest; D-68, see below |
+| — | `requestPasswordReset(input: { memberNick })` | guest; D-68 "Forgot password?", see below |
+| — | `verifyPasswordResetCode(input: { memberNick, verificationCode })` | guest |
+| — | `resetPassword(input: { verificationToken, newPassword })` | guest; returns the member with `accessToken` |
+| — | `verifySignupCode(input: { channel, target, verificationCode })` | guest; D-68, see below |
+| — | `requestChannelChangeCode(input: { channel, target, currentPassword })` | logged in; D-68 step 5, see below |
+| — | `changeVerifiedChannel(input: { channel, target, verificationCode })` | logged in; returns the member |
+
+**Verification codes (D-68, step 1 of the plan; signup does not ask for them yet)**
+
+- `channel`: `TELEGRAM` (target = phone number in E.164, the code arrives in the Telegram app) or `EMAIL`.
+- `requestSignupCode` → `{ channel, maskedTarget, resendAfterSec, expiresInSec }`. Show "Code sent to +99890\*\*\*67", a countdown of `resendAfterSec` (60) before "Send again", and that the code works `expiresInSec` (300).
+- `verifySignupCode` → `{ verificationToken, expiresInSec }`. Keep the token for the signup step (900 s).
+- Errors:
+  - `BAD_REQUEST` `"Phone number must be in international format…"` / `"Please provide a valid email…"`: the target doesn't fit the channel.
+  - `BAD_REQUEST` `"This phone number is not on Telegram. Choose email instead!"`: offer the email channel.
+  - `BAD_REQUEST` `"Wrong or expired code. Check it or request a new one!"`: also after 5 wrong codes, when the code is gone.
+  - `TOO_MANY_REQUESTS` `"Wait a minute before requesting a new code!"` / `"Too many codes requested. Try again later!"`.
+  - `SERVICE_UNAVAILABLE` `"Codes cannot be sent right now. Try again later!"`.
+
+**Password reset (D-68 step 4)**
+
+- A "Forgot password?" link on the login page opens three steps: nick → code → new password (+ confirm).
+- `requestPasswordReset` → `{ resendAfterSec, expiresInSec }`, always the same, also for an unknown nick (D-27). Say: "If this account has a confirmed phone number or email, we sent a code there (in Telegram or by email)". Count down `resendAfterSec` before "Send again".
+- `verifyPasswordResetCode` → `{ verificationToken, expiresInSec }`; a wrong code and an unknown nick both answer `BAD_REQUEST` `"Wrong or expired code. Check it or request a new one!"`.
+- `resetPassword` → the member with `accessToken`: start the session with it. `BAD_REQUEST` `"Your verification has expired. Verify again!"` → back to step 1. The D-26 password errors apply to `newPassword`.
+
+**Changing the phone number or email (D-68 step 5)**
+
+- Settings has a "Phone and email" section: both rows, with "confirmed" (`memberPhoneVerified` / `memberEmailVerified`) and which one reset codes go to (the `memberAuthType` channel if verified, else the other verified one). "Change" / "Add" opens: new value + current password → code → confirm.
+- `requestChannelChangeCode` → `VerificationCodeSent` like signup. Errors besides the signup ones: `BAD_REQUEST` `"Wrong password, try again!"` (under the password field), `BAD_REQUEST` `"This phone number or email is already confirmed on your account!"` (under the value).
+- `changeVerifiedChannel` → the member: request `_id memberAuthType memberPhone memberPhoneVerified memberEmail memberEmailVerified` so Apollo updates `Member:<id>`. The channel becomes `memberAuthType`: reset codes go there now. The session goes on (no new token). `CONFLICT` `"An account with this phone number or email already exists…"`: another member confirmed it; say "Choose another one", not "log in".
+- The code is bound to the member who asked for it; "Send again" sends the password again.
+- D-68 step 6: when `getMe` has neither `memberPhoneVerified` nor `memberEmailVerified`, show a notice on dashboard pages (not on Settings) that a forgotten password can't be reset, with a link to "Phone and email". Admin → Members marks unconfirmed values.
 
 **Fields**
 
 - `memberProperties` → `memberProducts`. New `memberBriefs`. `memberAddress` removed.
   - `memberProducts` counts the creator's `ACTIVE` **and** `PAUSED` products (D-16), so it can be higher than the number of products a visitor sees on the profile. Label it "Products", not "Live products".
   - `memberBriefs` counts `OPEN` + `CLOSED` briefs (D-30).
-- **Contacts: `memberEmail`, `memberTelegram` (D-07, D-23).**
-  - They are `null` for guests. They are also `null` for a token whose member is blocked or deleted.
+- **Contacts: `memberTelegram` (D-07, D-23); private: `memberPhone`, `memberEmail` (D-68).**
+  - `memberTelegram` is the only contact other members see. It is `null` for guests, and for a token whose member is blocked or deleted.
+  - `memberPhone` and `memberEmail` are the verified signup identity: only the member themself (`getMe`) and admins get them; everyone else gets `null`. Never show them on profiles, products or briefs.
+  - `updateMember` / `updateMemberByAdmin` no longer take `memberPhone` or `memberEmail` (→ `GRAPHQL_VALIDATION_FAILED`); changing them goes through a code to the new one (D-68 step 5, above).
+  - `memberPhoneVerified` / `memberEmailVerified` (`Boolean`, D-68): whether the value was proven with a code; same visibility as the value (`null` for everyone else). A member from before D-68 may have an unverified `memberPhone`.
   - They are `null` in the `signup` and `login` responses, because those requests have no token yet. After login, load your own profile with `getMe` (with the new token) to get them.
   - `updateMember` returns them (the request has a token).
   - The API enforces this; don't rely on hiding them in the UI only.
-  - **UI:** on a profile, product or brief page, if the viewer is a guest show "Log in to see contact details" instead of the contacts. For a logged-in viewer, `null` means the member hasn't added that contact. Show email as a `mailto:` link and Telegram as `@name` linking to `https://t.me/<name>` (D-59).
+  - **UI:** on a profile, product or brief page, if the viewer is a guest show "Log in to see contact details" instead of the contacts. For a logged-in viewer, `null` means the member hasn't added a Telegram username. Show it as `@name` linking to `https://t.me/<name>` (D-59).
 - **Phone format (D-25):** E.164 only: `+`, country code (no leading 0), digits only, 8–15 digits in total, e.g. `+998901234567`.
-  - Applies to `memberPhone` (signup, `updateMember`, `updateMemberByAdmin`).
+  - Applies to the phone number in `requestSignupCode` (D-68). There spaces and dashes are removed for you.
 - **Telegram format (D-59):** `memberTelegram` is a username without `@`: Latin letters, digits and `_`, 5–32 characters, starting with a letter. Accept `@name` or a `t.me/name` link in the input and send the bare name; show `@name` and link to `https://t.me/name`.
   - The API doesn't reformat: no spaces, dashes or brackets. Normalize in the form before sending (strip spaces and dashes), or use a phone input that outputs E.164.
   - Members from the Nestar dev data may still have stored local numbers (`010…`). They can log in, but must enter an E.164 number the next time they update their phone. Don't pre-validate the stored value on load.
@@ -343,7 +381,9 @@ Old values (`propertyLikes`, `propertyViews`, `propertyRank`, `propertyPrice`, `
 
 **UI hints**
 
-- Change password is a separate form (current + new + confirm), not a field in "edit profile". `changePassword` returns `true`; it doesn't return a new token.
+- Change password is a separate form (current + new + confirm), not a field in "edit profile".
+  - **D-68:** `changePassword` returns the member with a fresh `accessToken`. Store it at once and use it from now on: every token issued before the change (other devices, and this one's old token) answers `UNAUTHENTICATED` from now on.
+  - The member's open WebSockets are closed with code `4001` ("Session ended"). Reconnect with the token you hold now (read it again at reconnect time, don't reuse the one the socket was opened with).
 - A blocked member's profile is still readable (`getMember` returns `ACTIVE` and `BLOCK` members). Only deleted members are `NOT_FOUND`.
 - Show a "Creator" or "User" badge from `memberType`.
 

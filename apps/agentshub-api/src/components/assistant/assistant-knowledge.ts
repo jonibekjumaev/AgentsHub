@@ -37,8 +37,20 @@ export const ASSISTANT_KNOWLEDGE: readonly KnowledgeEntry[] = [
 	{
 		id: 'accounts.types',
 		audience: 'everyone',
-		text: 'When signing up, a person picks one account type, and it cannot be changed later: "Find or order an agent" (browse agents, post briefs) or "Sell agents I build" (list agents, answer briefs). To do both, a person opens a second account of the other type (each account needs its own phone number).',
+		text: 'When signing up, a person picks one account type, and it cannot be changed later: "Find or order an agent" (browse agents, post briefs) or "Sell agents I build" (list agents, answer briefs). To do both, a person opens a second account of the other type (each account needs its own phone number or email).',
 		source: 'D-02',
+	},
+	{
+		id: 'accounts.verification',
+		audience: 'everyone',
+		text: 'At signup a person confirms either a phone number, with a code that arrives in their Telegram app, or an email, with a code sent by email; they choose which. The phone number and email are private: no other member ever sees them.',
+		source: 'D-68',
+	},
+	{
+		id: 'accounts.passwordReset',
+		audience: 'everyone',
+		text: 'A forgotten password is reset on the Log in page: "Forgot password?", then the nick, then the code sent to the confirmed phone number (in Telegram) or email, then a new password. The member is logged in and every other device is signed out. An account made before codes existed may have no confirmed phone number or email: while still logged in, the member confirms one in Settings; if they can no longer log in, or the code never arrives, they write to AiHubs support.',
+		source: 'D-68',
 	},
 	{
 		id: 'accounts.guest',
@@ -49,14 +61,14 @@ export const ASSISTANT_KNOWLEDGE: readonly KnowledgeEntry[] = [
 	{
 		id: 'accounts.settings',
 		audience: 'everyone',
-		text: 'A member edits their profile, email and Telegram username in Settings.',
-		source: 'account settings page',
+		text: 'A member edits their profile and Telegram username in Settings. Under "Phone and email" there, they confirm a new phone number (code in Telegram) or email (code by email), or add the other one, with their current password; password reset codes then go to the one confirmed last.',
+		source: 'account settings page, D-68'
 	},
 	{
 		id: 'contacts.visibility',
 		audience: 'everyone',
-		text: "The email and Telegram on a profile are shown only to logged-in members: a guest has to log in first. A logged-in member finds a creator's contacts on the creator's profile and on each agent's page.",
-		source: 'D-07, MemberContactResolver',
+		text: "The Telegram username on a profile is shown only to logged-in members: a guest has to log in first. A logged-in member finds a creator's Telegram on the creator's profile and on each agent's page. Phone numbers and emails are never shown to other members.",
+		source: 'D-07, D-68, MemberContactResolver',
 	},
 	{
 		id: 'listings.pricing',
@@ -115,8 +127,8 @@ export const ASSISTANT_KNOWLEDGE: readonly KnowledgeEntry[] = [
 	{
 		id: 'support',
 		audience: 'everyone',
-		text: 'There is no self-service password reset, account deletion or report form. For those, for a problem with another member (fraud, a dispute), for a bug on the site, or to reach a person or the owner, the visitor writes to AiHubs support; the site shows the support contact under the answer.',
-		source: 'D-60 (no such features in the code)',
+		text: 'There is no self-service account deletion or report form. For those, for a password the reset cannot recover (no confirmed phone number or email, or the code never arrives), for a problem with another member (fraud, a dispute), for a bug on the site, or to reach a person or the owner, the visitor writes to AiHubs support; the site shows the support contact under the answer.',
+		source: 'D-60, D-68 (no such features in the code)',
 	},
 ];
 
@@ -132,8 +144,10 @@ export const ASSISTANT_UI_LABELS: Readonly<Record<'English' | 'Uzbek' | 'Korean'
 		'Community',
 		'Post a brief',
 		'Log in',
+		'Forgot password?',
 		'Sign up',
 		'Settings',
+		'Phone and email',
 		'Dashboard',
 		'Find or order an agent',
 		'Sell agents I build',
@@ -147,8 +161,10 @@ export const ASSISTANT_UI_LABELS: Readonly<Record<'English' | 'Uzbek' | 'Korean'
 		'Hamjamiyat',
 		'Buyurtma berish',
 		'Kirish',
+		'Parolni unutdingizmi?',
 		'Roʻyxatdan oʻtish',
 		'Sozlamalar',
+		'Telefon va email',
 		'Boshqaruv paneli',
 		'Agent topish yoki buyurtma berish',
 		'Oʻzim yaratgan agentlarni sotish',
@@ -162,8 +178,10 @@ export const ASSISTANT_UI_LABELS: Readonly<Record<'English' | 'Uzbek' | 'Korean'
 		'커뮤니티',
 		'브리프 올리기',
 		'로그인',
+		'비밀번호를 잊으셨나요?',
 		'회원가입',
 		'설정',
+		'전화번호 및 이메일',
 		'대시보드',
 		'에이전트 찾기 또는 의뢰하기',
 		'내가 만든 에이전트 판매하기',

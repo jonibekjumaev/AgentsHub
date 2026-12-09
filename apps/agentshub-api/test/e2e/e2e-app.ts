@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { getConnectionToken } from '@nestjs/mongoose';
 import { WsAdapter } from '@nestjs/platform-ws';
-import { Test } from '@nestjs/testing';
+import { Test, TestingModuleBuilder } from '@nestjs/testing';
 import { Connection } from 'mongoose';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
@@ -12,8 +12,10 @@ import { configureApp, useUploads } from '../../src/app.setup';
  * and the ws adapter, on the in-memory database of e2e-env.ts. Checked again after connecting: a connection to anything
  * but this machine closes the app and fails the suite before a single request is sent.
  */
-export const createE2eApp = async (): Promise<{ app: INestApplication; connection: Connection }> => {
-	const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+export const createE2eApp = async (
+	customize: (builder: TestingModuleBuilder) => TestingModuleBuilder = (builder) => builder,
+): Promise<{ app: INestApplication; connection: Connection }> => {
+	const moduleRef = await customize(Test.createTestingModule({ imports: [AppModule] })).compile();
 	const app = useUploads(configureApp(moduleRef.createNestApplication()));
 	app.useWebSocketAdapter(new WsAdapter(app));
 	await app.init();

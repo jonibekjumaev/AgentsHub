@@ -21,10 +21,27 @@ const MemberSchema = new Schema(
 			default: MemberAuthType.PHONE,
 		},
 
+		// D-68: E.164. Required only for members who verified by Telegram; email members may have none. Unique among
+		// verified numbers (index below), so an unverified number can never block its real owner. Private: only the
+		// member themself and admins read it (MemberContactResolver)
 		memberPhone: {
 			type: String,
-			index: { unique: true, sparse: true },
-			required: true,
+		},
+
+		// D-68: when the phone number / email was proven by a code. Only a verified channel receives reset codes
+		memberPhoneVerifiedAt: {
+			type: Date,
+		},
+
+		memberEmailVerifiedAt: {
+			type: Date,
+		},
+
+		// D-68: written into every access token (claim tv). Raising it ends every session issued before: a token whose
+		// tv is lower is refused (AuthService.authenticate, the socket). Raised when the password changes or is reset
+		memberTokenVersion: {
+			type: Number,
+			default: 0,
 		},
 
 		memberNick: {
@@ -48,7 +65,7 @@ const MemberSchema = new Schema(
 			default: '',
 		},
 
-		// Contact info: returned only to logged-in members (D-07)
+		// D-68: the verified email of an email member (no longer a public contact, D-07 amended). Private like memberPhone
 		memberEmail: {
 			type: String,
 			trim: true,
@@ -141,6 +158,16 @@ const MemberSchema = new Schema(
 		},
 	},
 	{ timestamps: true, collection: 'members' },
+);
+
+// D-68: one account per verified phone number / email; unverified values (members from before D-68) don't count
+MemberSchema.index(
+	{ memberPhone: 1 },
+	{ name: 'memberPhone_verified', unique: true, partialFilterExpression: { memberPhoneVerifiedAt: { $exists: true } } },
+);
+MemberSchema.index(
+	{ memberEmail: 1 },
+	{ name: 'memberEmail_verified', unique: true, partialFilterExpression: { memberEmailVerifiedAt: { $exists: true } } },
 );
 
 export default MemberSchema;

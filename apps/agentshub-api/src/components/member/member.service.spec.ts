@@ -17,13 +17,16 @@ import { MemberInput } from '../../libs/dto/member/member.input';
 import { AgentCategory } from '../../libs/enums/agent-category.enum';
 import { Direction, ErrorReason, Message } from '../../libs/enums/common.enum';
 import { LikeGroup } from '../../libs/enums/like.enum';
-import { MemberStatus, MemberType } from '../../libs/enums/member.enum';
+import { MemberAuthType, MemberStatus, MemberType } from '../../libs/enums/member.enum';
+import { VerificationChannel, VerificationPurpose } from '../../libs/enums/verification.enum';
 import { ProductStatus } from '../../libs/enums/product.enum';
 import { ViewGroup } from '../../libs/enums/view.enum';
 import { AuthService } from '../auth/auth.service';
 import { LikeService } from '../like/like.service';
 import { ViewService } from '../view/view.service';
-import { MemberService } from './member.service';
+import { VerificationService } from '../verification/verification.service';
+import { MemberPublisher } from '../../socket/member.publisher';
+import { MemberService, resetTarget } from './member.service';
 
 const memberId = new Types.ObjectId();
 const otherId = new Types.ObjectId();
@@ -54,6 +57,8 @@ describe('MemberService', () => {
 	};
 	let viewService: { recordView: jest.Mock };
 	let likeService: { checkLikeExistence: jest.Mock; toggleLike: jest.Mock };
+	let verificationService: { readToken: jest.Mock; assertTargetFree: jest.Mock };
+	let publisher: { publish: jest.Mock; endSessions: jest.Mock };
 
 	beforeEach(async () => {
 		memberModel = createMockModel();
@@ -68,6 +73,11 @@ describe('MemberService', () => {
 		};
 		viewService = { recordView: jest.fn().mockResolvedValue(false) };
 		likeService = { checkLikeExistence: jest.fn().mockResolvedValue([]), toggleLike: jest.fn().mockResolvedValue(1) };
+		verificationService = {
+			readToken: jest.fn().mockResolvedValue({ channel: VerificationChannel.TELEGRAM, target: '+998901234567' }),
+			assertTargetFree: jest.fn().mockResolvedValue(undefined),
+		};
+		publisher = { publish: jest.fn(), endSessions: jest.fn() };
 
 		const moduleRef = await Test.createTestingModule({
 			providers: [
@@ -77,17 +87,19 @@ describe('MemberService', () => {
 				{ provide: AuthService, useValue: authService },
 				{ provide: ViewService, useValue: viewService },
 				{ provide: LikeService, useValue: likeService },
+				{ provide: VerificationService, useValue: verificationService },
+				{ provide: MemberPublisher, useValue: publisher },
 			],
 		}).compile();
 		service = moduleRef.get(MemberService);
 	});
 
-	describe('signup', () => {
+	describe('signup (D-68)', () => {
 		const signupInput = (): MemberInput => ({
 			memberNick: 'alice',
 			memberPassword: 'plain password',
-			memberPhone: '+998901234567',
 			memberType: MemberType.USER,
+			verificationToken: 'verification.jwt',
 		});
 
 		it('stores the hashed password, and the hash never leaves the service (S14)', async () => {
@@ -102,7 +114,46 @@ describe('MemberService', () => {
 			expect(result.accessToken).toBe('signed.jwt.token');
 		});
 
-		it('a taken nick or phone → CONFLICT USED_MEMBER_NICK_OR_PHONE (B15)', async () => {
+		it('takes the phone number from a SIGNUP token: a verified Telegram member', async () => {
+			memberModel.create.mockResolvedValue(memberDocument());
+			await service.signup(signupInput());
+
+			expect(verificationService.readToken).toHaveBeenCalledWith('verification.jwt', VerificationPurpose.SIGNUP);
+			const created = memberModel.create.mock.calls[0][0] as Record<string, unknown>;
+			expect(created).toMatchObject({
+				memberNick: 'alice',
+				memberType: MemberType.USER,
+				memberAuthType: MemberAuthType.TELEGRAM,
+				memberPhone: '+998901234567',
+			});
+			expect(created.memberPhoneVerifiedAt).toBeInstanceOf(Date);
+			expect(created).not.toHaveProperty('memberEmail');
+			expect(created).not.toHaveProperty('verificationToken');
+		});
+
+		it('an email token makes a verified email member with no phone number', async () => {
+			verificationService.readToken.mockResolvedValue({ channel: VerificationChannel.EMAIL, target: 'a@mail.com' });
+			memberModel.create.mockResolvedValue(memberDocument());
+			await service.signup(signupInput());
+
+			const created = memberModel.create.mock.calls[0][0] as Record<string, unknown>;
+			expect(created).toMatchObject({ memberAuthType: MemberAuthType.EMAIL, memberEmail: 'a@mail.com' });
+			expect(created.memberEmailVerifiedAt).toBeInstanceOf(Date);
+			expect(created).not.toHaveProperty('memberPhone');
+		});
+
+		it('an invalid token or a taken target stops signup before anything is stored', async () => {
+			verificationService.readToken.mockRejectedValueOnce(new BadRequestException(Message.VERIFICATION_TOKEN_INVALID));
+			await expectHttpError(service.signup(signupInput()), BadRequestException, Message.VERIFICATION_TOKEN_INVALID);
+
+			verificationService.assertTargetFree.mockRejectedValueOnce(
+				new ConflictException(Message.TARGET_ALREADY_REGISTERED),
+			);
+			await expectHttpError(service.signup(signupInput()), ConflictException, Message.TARGET_ALREADY_REGISTERED);
+			expect(memberModel.create).not.toHaveBeenCalled();
+		});
+
+		it('a taken nick (or a race on the target) → CONFLICT USED_MEMBER_NICK_OR_PHONE (B15)', async () => {
 			memberModel.create.mockRejectedValue(Object.assign(new Error('E11000'), { code: 11000 }));
 
 			await expectHttpError(service.signup(signupInput()), ConflictException, Message.USED_MEMBER_NICK_OR_PHONE);
@@ -159,7 +210,7 @@ describe('MemberService', () => {
 		});
 	});
 
-	describe('changePassword (D-24)', () => {
+	describe('changePassword (D-24, D-68)', () => {
 		const change = (currentPassword: string, newPassword: string) =>
 			service.changePassword(memberId, { currentPassword, newPassword });
 
@@ -180,21 +231,44 @@ describe('MemberService', () => {
 			memberModel.resolve('findOne', stored);
 
 			await expectHttpError(change(currentPassword, 'new password'), BadRequestException, Message.WRONG_PASSWORD);
-			expect(memberModel.updateOne).not.toHaveBeenCalled();
+			expect(memberModel.findOneAndUpdate).not.toHaveBeenCalled();
+			expect(publisher.endSessions).not.toHaveBeenCalled();
 		});
 
-		it('the correct current password → the new one is hashed and saved', async () => {
-			memberModel.resolve('findOne', memberDocument()).resolve('updateOne', { modifiedCount: 1 });
+		it('the correct current password → hashed and saved, every session ended, a new token for this one (D-68)', async () => {
+			memberModel.resolve('findOne', memberDocument()).resolve('findOneAndUpdate', {
+				_id: memberId,
+				memberNick: 'alice',
+				memberPassword: 'hashed(new password)',
+				memberTokenVersion: 1,
+			});
 
-			await expect(change('correct', 'new password')).resolves.toBe(true);
-			expect(memberModel.updateOne).toHaveBeenCalledWith(
+			const result = await change('correct', 'new password');
+
+			expect(memberModel.findOneAndUpdate).toHaveBeenCalledWith(
 				{ _id: memberId, memberStatus: MemberStatus.ACTIVE },
-				{ $set: { memberPassword: 'hashed(new password)' } },
+				{ $set: { memberPassword: 'hashed(new password)' }, $inc: { memberTokenVersion: 1 } },
+				{ new: true },
 			);
+			expect(publisher.endSessions).toHaveBeenCalledWith(memberId);
+			expect(result).not.toHaveProperty('memberPassword');
+			expect(authService.createToken).toHaveBeenCalledWith(expect.objectContaining({ memberTokenVersion: 1 }));
+			expect(result.accessToken).toBe('signed.jwt.token');
 		});
 
-		it('nothing modified (a race) → 500 UPDATE_FAILED', async () => {
-			memberModel.resolve('findOne', memberDocument()).resolve('updateOne', { modifiedCount: 0 });
+		it('a socket that fails to close does not fail the change: the token check refuses it anyway', async () => {
+			memberModel
+				.resolve('findOne', memberDocument())
+				.resolve('findOneAndUpdate', { _id: memberId, memberTokenVersion: 1 });
+			publisher.endSessions.mockImplementation(() => {
+				throw new Error('socket down');
+			});
+
+			await expect(change('correct', 'new password')).resolves.toMatchObject({ accessToken: 'signed.jwt.token' });
+		});
+
+		it('nothing matched (a race) → 500 UPDATE_FAILED', async () => {
+			memberModel.resolve('findOne', memberDocument());
 
 			await expectHttpError(change('correct', 'new password'), InternalServerErrorException, Message.UPDATE_FAILED);
 		});
@@ -557,6 +631,37 @@ describe('MemberService', () => {
 			});
 			const query = memberModel.find.mock.results[0].value as { select: jest.Mock };
 			expect(query.select).toHaveBeenCalledWith('_id');
+		});
+	});
+
+	describe('resetTarget (D-68): where reset codes go', () => {
+		const at = new Date();
+		const phone = { channel: VerificationChannel.TELEGRAM, target: '+998901234567' };
+		const email = { channel: VerificationChannel.EMAIL, target: 'a@mail.uz' };
+		const member = (patch: Record<string, unknown>) => ({ _id: memberId, ...patch }) as never;
+
+		it('the verified channel of the signup first, else the other verified one', () => {
+			const both = {
+				memberPhone: phone.target,
+				memberPhoneVerifiedAt: at,
+				memberEmail: email.target,
+				memberEmailVerifiedAt: at,
+			};
+			expect(resetTarget(member({ ...both, memberAuthType: MemberAuthType.TELEGRAM }))).toEqual(phone);
+			expect(resetTarget(member({ ...both, memberAuthType: MemberAuthType.EMAIL }))).toEqual(email);
+			expect(
+				resetTarget(
+					member({ memberAuthType: MemberAuthType.EMAIL, memberPhone: phone.target, memberPhoneVerifiedAt: at }),
+				),
+			).toEqual(phone);
+		});
+
+		it('never an unverified phone number or email (members from before D-68)', () => {
+			expect(
+				resetTarget(
+					member({ memberAuthType: MemberAuthType.PHONE, memberPhone: phone.target, memberEmail: email.target }),
+				),
+			).toBeNull();
 		});
 	});
 });

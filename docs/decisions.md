@@ -67,7 +67,7 @@
 
 ## D-07 — Contact info visible only to logged-in members
 
-**Status:** Accepted. **Amended by D-59:** the WhatsApp contact (`memberWhatsapp`) became a Telegram username (`memberTelegram`); the visibility rule is unchanged.
+**Status:** Accepted. **Amended by D-59:** the WhatsApp contact (`memberWhatsapp`) became a Telegram username (`memberTelegram`); the visibility rule is unchanged. **Amended by D-68:** `memberEmail` is no longer a contact: it is the verified signup email, private like `memberPhone`; `memberTelegram` is the only contact.
 
 - **Decision:** `memberEmail` and `memberWhatsapp` are returned only for authenticated requests. Guests receive them as `null`.
 - **Reason:** Protects creators and users from scraping and spam.
@@ -552,7 +552,7 @@
 
 ## D-24 — How a member's password is changed
 
-**Status:** Accepted
+**Status:** Accepted. **Amended by D-68:** a password change now ends every other session, and `changePassword` returns the member with a new `accessToken` instead of `true`.
 
 - **Context:** `memberPassword` is a field of both update inputs, `MemberUpdate` (`updateMember`) and `MemberUpdateByAdmin` (`updateMemberByAdmin`). Both services `$set` the input as it is, and only `signup` hashes the password. So a changed password is stored as plain text, and the member can't log in afterwards (audit S11). Hashing it in the update would fix the storage, but two problems would remain:
   - `updateMember` would change the password with only a token, without the current password.
@@ -583,7 +583,7 @@
 
 ## D-25 — Phone number format
 
-**Status:** Accepted. **Amended by D-59:** `memberWhatsapp` is gone, so E.164 now applies to `memberPhone` only.
+**Status:** Accepted. **Amended by D-59:** `memberWhatsapp` is gone, so E.164 now applies to `memberPhone` only. **Amended by D-68:** `memberPhone` is required only for Telegram members, unique only among verified numbers, and checked when a code is requested.
 
 - **Context:** `memberPhone` is required and unique (`Member.model.ts`), but it has no format rule. Signup accepts any non-empty string, and the update inputs accepted any string, including `''` (audit B12). `memberWhatsapp` already uses E.164 since Step 5 part 2. The Nestar dev data holds Korean local numbers like `010…`.
 - **Options:**
@@ -1517,3 +1517,83 @@
   - Five Uzbek texts that still said "creator(lar)" now say "agent yaratuvchi" (D-66).
 - **Assistant:** UI labels "Buyurtmalar" / "Buyurtma berish", glossary row and prompt rule 3 forbid "brief" and "eʼlon" (prompt version 9). Eval cases expect "buyurtma" and reject "brief" and "eʼlon".
 - **Unchanged:** the URL `/briefs`, GraphQL names and English/Korean texts.
+
+## D-68 — Verified signup and password reset by Telegram or email
+
+**Status:** Accepted. Built in steps; steps 1 (codes, limits, tokens), 2 (signup), 3 (sessions), 4 (password reset), 5 (changing the channel) and 6 (frontend) are done.
+
+- **Context:** `memberPhone` is required and unique (D-25) but never checked, so anyone could take someone else's number, and a member who forgets the password has no way back in.
+- **Options considered:** SMS (works without Telegram, but dearer, and Uzbek operators need registered senders); Telegram Gateway (codes in the Telegram app, about $0.01 per delivered code, refunded if undelivered within its `ttl`); email (Resend, free up to 3,000 a month and 100 a day).
+- **Decision:**
+  - At signup the member picks the channel: **Telegram** (the phone number is verified) or **email** (the email is verified). Login stays nick + password.
+  - Only a verified channel is trusted: reset codes never go to an unverified number or email.
+  - Email members don't have to give a phone number (step 2 changes D-25 accordingly); an unverified number would bring back the squatting problem.
+  - Codes are made and checked by the API; Telegram Gateway and the email API only deliver them (`OtpSender`). Swapping a provider or adding SMS later touches one sender.
+- **Step 1 (done): `VerificationModule`**
+  - `requestSignupCode` / `verifySignupCode` (guests, SIGNUP only). Reset and channel change will get their own mutations, so a guest can never ask for other purposes.
+  - Codes: 6 digits from `crypto.randomInt`; 5 minutes; 5 wrong tries, counted atomically before comparing, then the code is deleted; single use; a new request replaces the old code. Only an HMAC (key derived from `SECRET_TOKEN`) bound to purpose, channel and target is stored; comparison is constant-time.
+  - Limits (`verificationSends`, in MongoDB so they hold across restarts and instances): 1 per minute, 5 per hour and 10 per day per target; 20 per hour per client address; `VERIFICATION_TELEGRAM_DAILY_CAP` (500) Telegram codes per day for the whole site, then `SERVICE_UNAVAILABLE` and an error in the log. The send is recorded before the limits are counted (own record included), so parallel requests can't slip through; refused requests are not counted, failed sends are.
+  - A right code returns a 15-minute JWT signed with its own derived secret (`typ: 'verification'`, purpose, channel, target). It is never accepted as a login token, nor a login token as it. `readToken(token, purpose)` checks the purpose.
+  - Targets are normalized (E.164 without spaces; email trimmed and lower-cased) and masked in answers (`+99890***67`, `j***@gmail.com`).
+  - Senders: development logs the code; production without a provider refuses to send (`VERIFICATION_UNAVAILABLE`), never logs a code. `verificationCode` and `verificationToken` are redacted from logs.
+  - 503 now has its own GraphQL code, `SERVICE_UNAVAILABLE`.
+- **Step 2 (done): signup and private identities**
+  - `MemberInput` takes `verificationToken` instead of `memberPhone` / `memberAuthType`. `MemberService.signup` reads the SIGNUP token; `createMember` sets `memberAuthType` (`TELEGRAM` / `EMAIL`), the phone number or email and `memberPhoneVerifiedAt` / `memberEmailVerifiedAt`. The trusted scripts call `createMember` directly: create-admin makes `ADMIN_PHONE` the admin's verified Telegram number; the seed makes members with an email email members, the rest Telegram members.
+  - Uniqueness: partial unique indexes on `memberPhone` / `memberEmail` among verified values only (`memberPhone_verified`, `memberEmail_verified`), so an unverified value from before D-68 never blocks its real owner. The old `memberPhone_1` index is dropped at API start. `verifySignupCode` (after the code is right, so nothing leaks to a stranger) and `createMember` answer `CONFLICT` `TARGET_ALREADY_REGISTERED` for a taken target.
+  - **The owner's call:** the email is not a contact any more; members reach each other through Telegram usernames and the platform's messages. `memberPhone` and `memberEmail` are private: only the member and admins get them (`MemberContactResolver`). Before this step `memberPhone` was returned to everyone, guests included.
+  - `updateMember` / `updateMemberByAdmin` no longer take `memberPhone` / `memberEmail`: an identity changes only through a code to the new one (step 5).
+  - The assistant's knowledge says so (prompt version 10).
+- **Step 3 (done): a password change ends every session**
+  - Before: `changePassword` left every old token valid for its 30 days, so someone who had stolen the password or a token stayed in after the owner changed it.
+  - `memberTokenVersion` on the member (default 0) is written into each access token as `tv`. `AuthService.authenticate` already reads the member on every request, so comparing the two costs no extra query; a different `tv` → `UNAUTHENTICATED`. A token from before D-68 has no `tv` and counts as 0. `verifyToken` refuses a `tv` that is not a whole number ≥ 0.
+  - `MemberService.replacePassword` (also for the reset in step 4) stores the hash and raises the version in one update, closes the member's open sockets (`MemberPublisher.endSessions`, close code 4001) and returns the member with a token of the new generation. `changePassword` now returns that member instead of `true` (D-24 amended).
+  - The socket checks the generation too: at connection, and again before each community message (with the ACTIVE check of D-19), so an old token connects as a guest.
+- **Step 4 (done): password reset ("Forgot password?")**
+  - Three guest mutations: `requestPasswordReset({ memberNick })`, `verifyPasswordResetCode({ memberNick, verificationCode })` → a 15-minute token, `resetPassword({ verificationToken, newPassword })` → the member with an `accessToken` (logged in).
+  - The code goes to the verified channel of the signup (`memberAuthType`), else to the other verified one. Never to an unverified phone number or email: a member from before D-68 without one writes to support.
+  - Like login (D-27), step 1 answers the same, at once, whether or not the nick exists, is ACTIVE or has a verified channel; the code is sent in the background. The sending limits still apply there; a refused send (a limit, "not on Telegram", a provider error) is only logged, so the member may wait for a code that doesn't come and then try again or write to support. Step 2 fails for an unknown nick exactly like for a wrong code.
+  - The token carries the member's `memberTokenVersion` (claim `sv`); `resetPassword` matches it, and `replacePassword` raises it, so the token works once and also dies when the password is changed meanwhile. A SIGNUP token can't reset (purpose).
+  - New password: the D-26 rule, like `changePassword`. Every session ends (step 3).
+  - The assistant knows the reset and sends to support only when it can't help (prompt version 11).
+- **Step 5 (done): changing or adding the verified phone number or email**
+  - Two logged-in mutations: `requestChannelChangeCode({ channel, target, currentPassword })` → a code to the new target, `changeVerifiedChannel({ channel, target, verificationCode })` → the member.
+  - The current password is required: a stolen session alone can't move the channel reset codes go to (that would be a full takeover through "Forgot password?"). Like `changePassword`, wrong passwords are not throttled here; a stolen session could already guess through `changePassword`. If that matters later, one throttle should cover both.
+  - The code is bound to the member who asked for it: their id goes into the code's HMAC (`subject`). Otherwise an attacker could ask for a code to their own email from their own account and spend it on a victim's stolen session.
+  - Whether another member already verified the target is said only after the right code (`CONFLICT` `TARGET_ALREADY_REGISTERED`), like at signup, so the step tells nobody which numbers or emails have accounts. The partial unique indexes catch a race. The member's own verified value again → `CHANNEL_UNCHANGED`, before any code.
+  - The new value is stored as verified and its channel becomes `memberAuthType`, so reset codes go to the channel confirmed last. The other channel stays. A replaced phone number or email is freed for its next owner at once.
+  - Sessions go on: the token holds no contacts and no secret changed. Telling the old channel ("your email was changed") waits for the real senders (step 7).
+  - Members from before D-68 can now confirm a phone number or email themselves while still logged in, instead of writing to support.
+  - `memberPhoneVerified` / `memberEmailVerified` on `Member` (only for the member and admins, `MemberContactResolver`) let Settings show what is confirmed and where reset codes go.
+  - Settings: the read-only identity under the profile became a "Phone and email" section. The assistant knows it (prompt version 12).
+- **Step 6 (done): the rest of the frontend**
+  - Signup, "Forgot password?" and "Phone and email" were built with their steps; this step closes the gaps around them.
+  - A notice above every dashboard page for a member with no confirmed phone number or email (accounts from before codes): without one a forgotten password can't be reset. It links to Settings and disappears as soon as one is confirmed (same `Member:<id>` in the Apollo cache). Not on Settings itself; nothing while loading or on an error.
+  - Admin → Members marks an unconfirmed phone number or email "(not confirmed)", so support can tell who can reset a password.
+  - FAQ: the password answer sends a member without a confirmed channel to Settings first, support only when they can't log in; a new question on changing the phone number or email.
+- **Step 7, part 1 (done): Telegram Gateway sender**
+  - `TelegramGatewaySender`: `checkSendAbility`, then `sendVerificationMessage` with the same `request_id` (charged once), our own code and `ttl` = the code's lifetime (undelivered codes are refunded). A number that can't get messages → `OtpUndeliverableError` ("choose email"); account errors (token, balance, flood, anything unknown) are provider errors, never "not on Telegram". Every Gateway error string is logged; the token never.
+  - `createOtpSenders` (now `otp-sender.factory.ts`) uses it whenever `TELEGRAM_GATEWAY_TOKEN` is set, in every environment; tested with the owner's own number (free).
+  - The balance is funded later, through Fragment in TON/GRAM; until then the production site offers email.
+- **Next steps:** 7 (rest) Resend sender once `mail.aihubs.uz` is verified, and a notice to the old channel; 8 docs.
+
+## D-69 — Production on one VPS with Docker Compose and Atlas
+
+**Status:** Accepted.
+
+- **Context:** First production deploy. A Hostinger KVM 2 VPS (2 vCPU, 8 GB RAM, Germany, Ubuntu 24.04) was bought; the owner wants the project easy to move to another server later and wants real Docker experience. Semantic search (D-52/D-53) uses Atlas Vector Search.
+- **Options for the database:**
+  - **A. Atlas (chosen):** a separate production project and M0 cluster in Frankfurt. Vector search works as in development; moving servers moves no data. Limits: 512 MB and about 100 operations per second on M0, no automatic backups; Flex ($8–30 a month, 5 GB, vector search) or M10 when it grows.
+  - **B. MongoDB in a container:** free and fully on the server, but Community has no `$vectorSearch`: search and the assistant fall back to keywords and lose cross-language matching (uz/en/ko).
+- **Options for running the apps:** PM2 on the host (simpler, nothing new to learn) or Docker Compose (the environment is in the repo, the same on any server, and a skill the owner's target jobs ask for). Compose chosen.
+- **Decision:**
+  - Images: one backend image for `api` and `batch` (different commands) plus a `tools` target for scripts; the client as Next.js `standalone` output (`sharp` added, required there). Both run as the `node` user on `node:22-bookworm-slim`, the tests' Node.
+  - `deploy/docker-compose.prod.yml`: ports on 127.0.0.1 only (Docker bypasses `ufw`), uploads as a host bind mount, log rotation, health checks.
+  - nginx on the host: `aihubs.uz` → client, `www` → redirect, `api.aihubs.uz` → API (GraphQL, WebSocket, `/uploads` from disk). certbot for HTTPS. A subdomain keeps the WebSocket on the API's own address, so no path routing is needed.
+  - Secrets only in `deploy/api.env` on the server (`chmod 600`, gitignored); `TRUST_PROXY=1`, `CORS_ORIGINS` set there.
+  - Server hardening: SSH keys only, no root login, `ufw`, `fail2ban` (journal match for Ubuntu's `ssh.service`), unattended upgrades, swap; the deploy user is not in the `docker` group.
+  - The runbook is `docs/DEPLOY.md`.
+- **Consequences:**
+  - `NEXT_PUBLIC_*` are build args: a new domain means rebuilding the client image.
+  - Atlas M0 has no backups: a daily `mongodump` job (with the official `mongo` image) and an uploads archive are the next step, verified by a test restore.
+  - The client's server-side requests (ISR home page, image optimization) go to the public API address; an internal address is a possible later optimization.
+

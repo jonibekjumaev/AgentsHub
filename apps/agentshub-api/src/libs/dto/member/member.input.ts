@@ -10,8 +10,8 @@ import {
 	IsNotEmpty,
 	IsOptional,
 	IsString,
-	Length,
 	Matches,
+	Length,
 	Max,
 	MaxLength,
 	Min,
@@ -20,16 +20,16 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { AgentCategory } from '../../enums/agent-category.enum';
-import { MemberAuthType, MemberStatus, MemberType } from '../../enums/member.enum';
+import { MemberStatus, MemberType } from '../../enums/member.enum';
 import { Direction, Message } from '../../enums/common.enum';
 import {
 	aviableCreatorSorts,
 	aviableMemberSorts,
-	e164PhoneRegex,
 	listPageMax,
 	passwordMaxBytes,
 	passwordMinLength,
 	searchTextMaxLength,
+	verificationCodeLength,
 } from '../../config';
 
 @InputType()
@@ -47,18 +47,16 @@ export class MemberInput {
 	memberPassword!: string;
 
 	@IsNotEmpty()
-	@Matches(e164PhoneRegex, { message: Message.INVALID_PHONE }) // E.164 (D-25)
-	@Field(() => String)
-	memberPhone!: string;
-
-	@IsNotEmpty()
 	@IsIn([MemberType.USER, MemberType.CREATOR])
 	@Field(() => MemberType)
 	memberType!: MemberType;
 
-	@IsOptional()
-	@Field(() => MemberAuthType, { nullable: true })
-	memberAuthType?: MemberAuthType;
+	// D-68: from verifySignupCode. The phone number or email comes from this token, never from the input, and
+	// memberAuthType follows the channel it was verified on
+	@IsString()
+	@IsNotEmpty()
+	@Field(() => String)
+	verificationToken!: string;
 }
 
 @InputType()
@@ -83,6 +81,39 @@ export class ChangePasswordInput {
 	currentPassword!: string;
 
 	// new password (D-26): min 8 characters, max 72 bytes, no composition rules
+	@IsString()
+	@MinLength(passwordMinLength, { message: Message.PASSWORD_TOO_SHORT })
+	@IsByteLength(0, passwordMaxBytes, { message: Message.PASSWORD_TOO_LONG })
+	@Field(() => String)
+	newPassword!: string;
+}
+
+/** D-68: "Forgot password", step 1. The nick only: the code goes to the member's verified phone (Telegram) or email. */
+@InputType()
+export class PasswordResetRequest {
+	@IsNotEmpty()
+	@Length(3, 12)
+	@Field(() => String)
+	memberNick!: string;
+}
+
+/** D-68: step 2, the code the member received. */
+@InputType()
+export class PasswordResetCheck extends PasswordResetRequest {
+	@IsString()
+	@Matches(new RegExp(`^\\d{${verificationCodeLength}}$`), { message: Message.VERIFICATION_CODE_INVALID })
+	@Field(() => String)
+	verificationCode!: string;
+}
+
+/** D-68: step 3, the token from verifyPasswordResetCode and the new password (D-26 rule, like changePassword). */
+@InputType()
+export class ResetPasswordInput {
+	@IsString()
+	@IsNotEmpty()
+	@Field(() => String)
+	verificationToken!: string;
+
 	@IsString()
 	@MinLength(passwordMinLength, { message: Message.PASSWORD_TOO_SHORT })
 	@IsByteLength(0, passwordMaxBytes, { message: Message.PASSWORD_TOO_LONG })

@@ -4,6 +4,8 @@ import { ErrorReason, Message } from '../src/libs/enums/common.enum';
 import { assistantGuestDailyLimit, assistantMemberDailyLimit, voiceMaxBytes } from '../src/libs/config';
 import request from 'supertest';
 import { createE2eApp, gql, gqlUpload, onlyError } from './e2e/e2e-app';
+import { FakeOtpSender, signupToken, withFakeOtpSender } from './e2e/fake-otp-sender';
+import { VerificationChannel } from '../src/libs/enums/verification.enum';
 
 /**
  * API smoke suite (Step 11 part 6, D-32): the settled rules through the whole stack (GraphQL schema, guards,
@@ -12,7 +14,7 @@ import { createE2eApp, gql, gqlUpload, onlyError } from './e2e/e2e-app';
  */
 
 const PASSWORD = 'e2e-password-1';
-const MEMBER = `_id memberNick memberType memberStatus memberEmail memberTelegram memberProducts memberBriefs accessToken`;
+const MEMBER = `_id memberNick memberType memberStatus memberAuthType memberPhone memberEmail memberTelegram memberProducts memberBriefs accessToken`;
 
 describe('AgentsHub API (e2e smoke)', () => {
 	let app: INestApplication;
@@ -23,20 +25,26 @@ describe('AgentsHub API (e2e smoke)', () => {
 	let productId = '';
 	let briefId = '';
 
+	const sender = new FakeOtpSender();
+
 	beforeAll(async () => {
-		({ app, connection } = await createE2eApp());
+		({ app, connection } = await createE2eApp(withFakeOtpSender(sender)));
 	});
 
 	afterAll(async () => {
 		await app?.close();
 	});
 
-	const signup = (memberNick: string, memberType: string, memberPhone: string) =>
-		gql<{ signup: Record<string, string> }>(
+	/** D-68: verifies `target` (a phone number on Telegram, or an email), then signs up with the token */
+	const signup = async (memberNick: string, memberType: string, target: string) => {
+		const channel = target.startsWith('+') ? VerificationChannel.TELEGRAM : VerificationChannel.EMAIL;
+		const verificationToken = await signupToken(app, sender, channel, target);
+		return await gql<{ signup: Record<string, string> }>(
 			app,
 			`mutation ($input: MemberInput!) { signup(input: $input) { ${MEMBER} } }`,
-			{ input: { memberNick, memberPassword: PASSWORD, memberPhone, memberType } },
+			{ input: { memberNick, memberPassword: PASSWORD, memberType, verificationToken } },
 		);
+	};
 	const getMember = (memberId: string, token?: string) =>
 		gql<{ getMember: Record<string, unknown> }>(
 			app,
@@ -55,7 +63,7 @@ describe('AgentsHub API (e2e smoke)', () => {
 	const getProduct = (id: string, token?: string) =>
 		gql<{ getProduct: { _id: string; productStatus: string; memberData: Record<string, unknown> } }>(
 			app,
-			`query ($id: String!) { getProduct(productId: $id) { _id productStatus memberData { memberNick memberEmail memberTelegram } } }`,
+			`query ($id: String!) { getProduct(productId: $id) { _id productStatus memberData { memberNick memberPhone memberEmail memberTelegram } } }`,
 			{ id },
 			token,
 		);
@@ -92,10 +100,54 @@ describe('AgentsHub API (e2e smoke)', () => {
 		it('memberType is required at signup (D-14)', async () => {
 			const response = await gql(
 				app,
-				`mutation { signup(input: { memberNick: "e2e_none", memberPassword: "${PASSWORD}", memberPhone: "+998900000004" }) { _id } }`,
+				`mutation { signup(input: { memberNick: "e2e_none", memberPassword: "${PASSWORD}", verificationToken: "x" }) { _id } }`,
 			);
 
 			expect(onlyError(response).code).toBe('GRAPHQL_VALIDATION_FAILED');
+		});
+
+		it('signup takes the phone number from the token, not from the input (D-68)', async () => {
+			const withPhone = await gql(
+				app,
+				`mutation { signup(input: { memberNick: "e2e_none", memberPassword: "${PASSWORD}", memberType: USER, memberPhone: "+998900000004", verificationToken: "x" }) { _id } }`,
+			);
+			expect(onlyError(withPhone).code).toBe('GRAPHQL_VALIDATION_FAILED');
+
+			const badToken = await gql(app, `mutation ($input: MemberInput!) { signup(input: $input) { _id } }`, {
+				input: { memberNick: 'e2e_none', memberPassword: PASSWORD, memberType: 'USER', verificationToken: 'x.y.z' },
+			});
+			expect(onlyError(badToken)).toEqual({ code: 'BAD_REQUEST', message: Message.VERIFICATION_TOKEN_INVALID });
+		});
+
+		it('the Telegram member gets a verified phone number and memberAuthType TELEGRAM (D-68)', async () => {
+			const me = await getMe(creator.token);
+			expect(me.data?.getMe).toMatchObject({
+				memberAuthType: 'TELEGRAM',
+				memberPhone: '+998900000002',
+				memberEmail: null,
+			});
+			const stored = await connection.collection('members').findOne({ memberNick: 'e2e_creator' });
+			expect(stored?.memberPhoneVerifiedAt).toBeInstanceOf(Date);
+		});
+
+		it('an email member gets a verified email and no phone number (D-68)', async () => {
+			const response = await signup('e2e_mail', 'USER', 'Mail.Member@E2E.test');
+			expect(response.errors).toBeUndefined();
+			const me = await getMe(response.data!.signup.accessToken);
+			expect(me.data?.getMe).toMatchObject({
+				memberAuthType: 'EMAIL',
+				memberEmail: 'mail.member@e2e.test',
+				memberPhone: null,
+			});
+		});
+
+		it('a phone number or email that already has an account → CONFLICT once the code proves it (D-68)', async () => {
+			await expect(signupToken(app, sender, VerificationChannel.TELEGRAM, '+998900000002')).rejects.toThrow(
+				Message.TARGET_ALREADY_REGISTERED,
+			);
+			await expect(signupToken(app, sender, VerificationChannel.EMAIL, 'mail.member@e2e.test')).rejects.toThrow(
+				Message.TARGET_ALREADY_REGISTERED,
+			);
 		});
 
 		it('login with the right password returns a token', async () => {
@@ -259,36 +311,45 @@ describe('AgentsHub API (e2e smoke)', () => {
 		});
 	});
 
-	describe('contact visibility (D-07, D-23)', () => {
-		it('the creator adds an email and a Telegram username', async () => {
+	describe('contact visibility (D-07, D-23, D-68)', () => {
+		it('the creator adds a Telegram username', async () => {
 			const response = await gql(
 				app,
-				`mutation ($input: MemberUpdate!) { updateMember(input: $input) { memberEmail } }`,
-				{ input: { memberEmail: 'creator@e2e.test', memberTelegram: 'e2e_creator' } },
+				`mutation ($input: MemberUpdate!) { updateMember(input: $input) { memberTelegram } }`,
+				{ input: { memberTelegram: 'e2e_creator' } },
 				creator.token,
 			);
 
-			expect(response.data).toEqual({ updateMember: { memberEmail: 'creator@e2e.test' } });
+			expect(response.data).toEqual({ updateMember: { memberTelegram: 'e2e_creator' } });
 		});
 
-		it('a guest gets the contact fields as null, on the product and on the profile', async () => {
+		it('the phone number and email can no longer be set by an update: they are verified identities (D-68)', async () => {
+			for (const field of ['memberPhone: "+998900009999"', 'memberEmail: "x@e2e.test"']) {
+				const response = await gql(app, `mutation { updateMember(input: { ${field} }) { _id } }`, {}, creator.token);
+				expect(onlyError(response).code).toBe('GRAPHQL_VALIDATION_FAILED');
+			}
+		});
+
+		it('a guest gets every contact field as null, on the product and on the profile', async () => {
 			const product = await getProduct(productId);
 			const profile = await getMember(creator._id);
 
 			expect(product.data?.getProduct.memberData).toEqual({
 				memberNick: 'e2e_creator',
+				memberPhone: null,
 				memberEmail: null,
 				memberTelegram: null,
 			});
-			expect(profile.data?.getMember).toMatchObject({ memberEmail: null, memberTelegram: null });
+			expect(profile.data?.getMember).toMatchObject({ memberPhone: null, memberEmail: null, memberTelegram: null });
 		});
 
-		it('a logged-in member gets them', async () => {
+		it('another logged-in member gets the Telegram username only, never the phone number or email (D-68)', async () => {
 			const product = await getProduct(productId, user.token);
 
 			expect(product.data?.getProduct.memberData).toEqual({
 				memberNick: 'e2e_creator',
-				memberEmail: 'creator@e2e.test',
+				memberPhone: null,
+				memberEmail: null,
 				memberTelegram: 'e2e_creator',
 			});
 		});
@@ -299,7 +360,7 @@ describe('AgentsHub API (e2e smoke)', () => {
 			expect(onlyError(await getMe())).toEqual({ code: 'UNAUTHENTICATED', message: Message.TOKEN_NOT_EXIST });
 		});
 
-		it('an active member gets their own profile, with their contacts (D-07, D-23)', async () => {
+		it('an active member gets their own profile, with their contacts and phone number (D-07, D-23, D-68)', async () => {
 			const response = await getMe(creator.token);
 
 			expect(response.data?.getMe).toMatchObject({
@@ -307,7 +368,7 @@ describe('AgentsHub API (e2e smoke)', () => {
 				memberNick: 'e2e_creator',
 				memberType: 'CREATOR',
 				memberStatus: 'ACTIVE',
-				memberEmail: 'creator@e2e.test',
+				memberPhone: '+998900000002',
 				memberTelegram: 'e2e_creator',
 				accessToken: null,
 			});

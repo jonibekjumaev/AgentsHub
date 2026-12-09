@@ -18,7 +18,7 @@ import type { ObjectId } from '../libs/types/common';
 import * as url from 'url';
 import type { IncomingMessage } from 'http';
 import { chatMessageMaxLength, wsMaxPayloadBytes } from '../libs/config';
-import { MemberEvent, MemberPublisher } from './member.publisher';
+import { MemberEvent, MemberPublisher, SESSION_ENDED_CLOSE_CODE } from './member.publisher';
 
 /** Only these member fields may reach chat clients (D-19, D-07). Guests get null. */
 interface PublicMember {
@@ -48,6 +48,10 @@ interface ErrorPayload {
 
 const MESSAGE_RATE_LIMIT_MS = 1000;
 
+/** D-68: matches a member whose session generation is still `tokenVersion` (no field yet = generation 0). */
+const currentVersion = (tokenVersion: number) =>
+	tokenVersion === 0 ? { memberTokenVersion: { $in: [0, null] } } : { memberTokenVersion: tokenVersion };
+
 const toPublicMember = (member: PublicMember | null | undefined): PublicMember | null => {
 	if (!member) return null;
 	const { _id, memberNick, memberImage, memberType } = member;
@@ -60,6 +64,8 @@ export class SocketGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 	private logger: Logger = new Logger('SocketEventsGateways');
 	private summaryClient: number = 0;
 	private clientsAuthMap = new Map<WebSocket, PublicMember | null>();
+	/** The session generation of each signed-in socket's token (D-68); never sent to clients, unlike PublicMember */
+	private clientVersionMap = new Map<WebSocket, number>();
 	private messagesList: MessagePayload[] = [];
 	/** memberId → time of the member's last accepted message, shared by all their sockets (D-19 condition 4) */
 	private lastSentAtMap = new Map<string, number>();
@@ -76,31 +82,37 @@ export class SocketGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		this.logger.verbose(`WebSocket Server Initialized & total: [${this.summaryClient}]`);
 	}
 
-	/** Verifies the token, then loads the member from the DB (D-19 condition 7). Missing or not ACTIVE → guest (null). */
-	private async retrieveAuth(req: IncomingMessage): Promise<PublicMember | null> {
+	/**
+	 * Verifies the token, then loads the member from the DB (D-19 condition 7). Missing, not ACTIVE, or a token from
+	 * before the member's last password change (D-68) → guest (null).
+	 */
+	private async retrieveAuth(req: IncomingMessage): Promise<{ member: PublicMember; tokenVersion: number } | null> {
 		try {
 			const parseUrl = url.parse(req.url ?? '', true);
 			const { token } = parseUrl.query;
 
-			const { _id } = await this.authService.verifyToken(token as string);
+			const { _id, tokenVersion } = await this.authService.verifyToken(token as string);
 			if (!_id) return null;
 
 			const member = await this.memberModel
-				.findOne({ _id, memberStatus: MemberStatus.ACTIVE })
+				.findOne({ _id, memberStatus: MemberStatus.ACTIVE, ...currentVersion(tokenVersion) })
 				.select('_id memberNick memberImage memberType')
 				.lean<PublicMember>()
 				.exec();
 
-			return toPublicMember(member);
+			const publicMember = toPublicMember(member);
+			return publicMember ? { member: publicMember, tokenVersion } : null;
 		} catch {
 			return null;
 		}
 	}
 
 	public async handleConnection(client: WebSocket, req: IncomingMessage) {
-		const authMember = await this.retrieveAuth(req);
+		const auth = await this.retrieveAuth(req);
+		const authMember = auth?.member ?? null;
 		this.summaryClient++;
 		this.clientsAuthMap.set(client, authMember);
+		if (auth) this.clientVersionMap.set(client, auth.tokenVersion);
 
 		const clientNick: string = authMember?.memberNick ?? 'Guest';
 		this.logger.verbose(`Connection [${clientNick}] & total: [${this.summaryClient}]`);
@@ -121,6 +133,7 @@ export class SocketGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		const authMember = this.clientsAuthMap.get(client);
 		this.summaryClient--;
 		this.clientsAuthMap.delete(client);
+		this.clientVersionMap.delete(client);
 
 		const clientNick: string = authMember?.memberNick ?? 'Guest';
 		this.logger.verbose(`== Disconnected [${clientNick}] & total: [${this.summaryClient}]`);
@@ -165,9 +178,9 @@ export class SocketGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		this.pruneLastSentAt(now);
 		this.lastSentAtMap.set(memberId, now);
 
-		// A member blocked or deleted after connecting is a guest from now on (D-19 condition 7, Step 13a item 6).
-		// Checked after the rate limit, so a flood costs at most one read per second per member
-		if (!(await this.isStillActive(authMember._id))) {
+		// A member blocked or deleted after connecting, or whose sessions ended (D-68), is a guest from now on
+		// (D-19 condition 7, Step 13a item 6). Checked after the rate limit, so a flood costs at most one read per second
+		if (!(await this.isStillActive(authMember._id, this.clientVersionMap.get(client) ?? 0))) {
 			this.clientsAuthMap.set(client, null);
 			this.logger.verbose(`REJECTED MESSAGE [${authMember.memberNick}] : no longer active`);
 			this.sendToClient(client, { event: 'error', message: Message.NOT_AUTHENTICATED });
@@ -183,11 +196,14 @@ export class SocketGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		this.emitMessage(newMessage);
 	}
 
-	/** True while the member is ACTIVE; a database error counts as not active (the message is refused, not lost silently) */
-	private async isStillActive(memberId: ObjectId): Promise<boolean> {
+	/**
+	 * True while the member is ACTIVE and the socket's token generation is current (D-68); a database error counts as
+	 * not active (the message is refused, not lost silently)
+	 */
+	private async isStillActive(memberId: ObjectId, tokenVersion: number): Promise<boolean> {
 		try {
 			const member = await this.memberModel
-				.findOne({ _id: memberId, memberStatus: MemberStatus.ACTIVE })
+				.findOne({ _id: memberId, memberStatus: MemberStatus.ACTIVE, ...currentVersion(tokenVersion) })
 				.select('_id')
 				.lean()
 				.exec();
@@ -214,6 +230,17 @@ export class SocketGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		const frame = JSON.stringify({ event, data });
 		this.clientsAuthMap.forEach((member, client) => {
 			if (member && ids.has(String(member._id)) && client.readyState === WebSocket.OPEN) client.send(frame);
+		});
+	}
+
+	/** D-68: closes every open socket of the member; their clients reconnect with whatever token they hold now. */
+	public endSessions(memberId: ObjectId): void {
+		const id = String(memberId);
+		this.clientsAuthMap.forEach((member, client) => {
+			if (!member || String(member._id) !== id) return;
+			this.clientsAuthMap.set(client, null); // no pushes in the moment before the close completes
+			this.clientVersionMap.delete(client);
+			client.close(SESSION_ENDED_CLOSE_CODE, 'Session ended');
 		});
 	}
 

@@ -3,10 +3,12 @@ import type { Request } from 'express';
 import { AuthService } from '../auth/auth.service';
 import { Member } from '../../libs/dto/member/member';
 import type { AuthPayload } from '../../libs/types/common';
+import { MemberType } from '../../libs/enums/member.enum';
 
 /**
- * Field visibility (D-07, D-23, D-42): the only place that decides whether `memberEmail` / `memberTelegram`
- * (signed-in members) and `memberBrowsePrivately` (the member themself) are returned. GraphQL runs these field
+ * Field visibility (D-07, D-23, D-42, D-68): the only place that decides whether `memberTelegram` (signed-in
+ * members), `memberPhone` / `memberEmail` (the member themself and admins: verified identities that reset codes go
+ * to, D-68) and `memberBrowsePrivately` (the member themself) are returned. GraphQL runs these field
  * resolvers for every `Member` in a response (findOne, list `$facet`, `$lookup` memberData), so queries and
  * services don't hide the fields themselves.
  */
@@ -18,8 +20,25 @@ export class MemberContactResolver {
 	constructor(private readonly authService: AuthService) {}
 
 	@ResolveField(() => String, { nullable: true })
+	public async memberPhone(@Parent() member: Member, @Context('req') req: Request): Promise<string | null> {
+		return (await this.isSelfOrAdmin(member, req)) ? (member.memberPhone ?? null) : null;
+	}
+
+	@ResolveField(() => String, { nullable: true })
 	public async memberEmail(@Parent() member: Member, @Context('req') req: Request): Promise<string | null> {
-		return (await this.getViewer(req)) ? (member.memberEmail ?? null) : null;
+		return (await this.isSelfOrAdmin(member, req)) ? (member.memberEmail ?? null) : null;
+	}
+
+	/** D-68: whether memberPhone was proven with a code. Only for the member and admins, like the number itself. */
+	@ResolveField(() => Boolean, { nullable: true })
+	public async memberPhoneVerified(@Parent() member: Member, @Context('req') req: Request): Promise<boolean | null> {
+		return (await this.isSelfOrAdmin(member, req)) ? !!(member.memberPhone && member.memberPhoneVerifiedAt) : null;
+	}
+
+	/** D-68: whether memberEmail was proven with a code. Only for the member and admins. */
+	@ResolveField(() => Boolean, { nullable: true })
+	public async memberEmailVerified(@Parent() member: Member, @Context('req') req: Request): Promise<boolean | null> {
+		return (await this.isSelfOrAdmin(member, req)) ? !!(member.memberEmail && member.memberEmailVerifiedAt) : null;
 	}
 
 	@ResolveField(() => String, { nullable: true })
@@ -33,6 +52,11 @@ export class MemberContactResolver {
 		const viewer = await this.getViewer(req);
 		if (!viewer || String(viewer._id) !== String(member._id)) return null;
 		return member.memberBrowsePrivately ?? false;
+	}
+
+	private async isSelfOrAdmin(member: Member, req: Request): Promise<boolean> {
+		const viewer = await this.getViewer(req);
+		return !!viewer && (viewer.memberType === MemberType.ADMIN || String(viewer._id) === String(member._id));
 	}
 
 	/** Reads the Authorization header, never `req.body.authMember`: unguarded operations leave that client-controlled */

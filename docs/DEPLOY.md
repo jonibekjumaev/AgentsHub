@@ -1,0 +1,154 @@
+# Deploying AiHubs (D-69)
+
+Production runs on one VPS with Docker Compose. The database is MongoDB Atlas. This file is the runbook: first
+deploy, updates, logs, backups and moving to another server.
+
+## Architecture
+
+```
+browser ── https ──> nginx (host, ports 80/443, certbot)
+                       ├─ aihubs.uz        → 127.0.0.1:3000  client  (Next.js standalone, container)
+                       ├─ www.aihubs.uz    → 301 to aihubs.uz
+                       └─ api.aihubs.uz    → 127.0.0.1:3005  api     (NestJS: GraphQL + chat WebSocket, container)
+                                 /uploads/ → /opt/aihubs/data/uploads (served by nginx from disk)
+                                             batch   (NestJS cron jobs, container, no port)
+api, batch ── TLS ──> MongoDB Atlas (production cluster, Frankfurt)
+```
+
+- **Why Atlas, not a database container:** semantic search uses Atlas Vector Search (`$vectorSearch`, D-52/D-53).
+  MongoDB Community has no `$vectorSearch`; the code would fall back to keywords and the assistant would lose
+  cross-language matching.
+- **Why nginx on the host, not in Docker:** certbot issues and renews certificates there with one command, and a
+  second project on the same server can get its own `server` block.
+- **Why 127.0.0.1 ports:** ports Docker publishes bypass `ufw`. Bound to 127.0.0.1, the containers are reachable only
+  through nginx.
+- **Why one backend image:** `api` and `batch` are the same build with different commands; `tools` is the build
+  stage, for one-off scripts that need ts-node.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `Dockerfile` (this repo) | API/batch image (`runtime` target) and the `tools` target |
+| `Dockerfile` (client repo) | Next.js standalone image; `NEXT_PUBLIC_*` are build args |
+| `deploy/docker-compose.prod.yml` | `api`, `batch`, `client`, `tools` (profile) |
+| `deploy/compose.env.example` | → `deploy/.env`: URLs and paths for compose (not secret) |
+| `deploy/api.env.example` | → `deploy/api.env`: the API's secrets (`chmod 600`, never committed) |
+| `deploy/nginx/aihubs.conf` | → `/etc/nginx/sites-available/aihubs.conf` |
+
+## Server layout
+
+```
+/opt/aihubs/
+├─ AgentsHub/            this repo (git clone)
+│  └─ deploy/.env, deploy/api.env   real env files, only on the server
+├─ AgentsHub-client/     the client repo (git clone)
+├─ data/uploads/         uploaded images (bind mount; back it up)
+└─ backups/              database dumps
+```
+
+## 0. Server preparation (done once)
+
+Ubuntu 24.04 LTS (MongoDB 8.0 and the tests' Node 22 are supported there; do not `do-release-upgrade`).
+
+- user `jonik` with sudo; SSH key login only, root and password login off (`/etc/ssh/sshd_config.d/00-hardening.conf`)
+- `ufw`: only OpenSSH, 80, 443
+- `fail2ban` sshd jail with `journalmatch = _SYSTEMD_UNIT=ssh.service + _COMM=sshd` (Ubuntu's unit is `ssh`, not `sshd`)
+- unattended security upgrades, 2 GB swap (`vm.swappiness=10`)
+- nginx; Docker Engine + compose plugin from Docker's apt repository
+- `jonik` is **not** in the `docker` group (that group is root-equivalent): every docker command uses `sudo`
+
+## 1. Atlas production cluster (done once)
+
+1. A separate Atlas project (e.g. `aihubs-prod`) with an M0 cluster in Frankfurt; never the development cluster.
+2. **Database Access:** a user with `readWrite` on the `aihubs` database only.
+3. **Network Access:** only the VPS's IP address (not `0.0.0.0/0`).
+4. The connection string goes into `MONGODB_PROD` in `deploy/api.env`, with `/aihubs` as the database.
+
+## 2. First deploy
+
+```bash
+sudo mkdir -p /opt/aihubs/data/uploads /opt/aihubs/backups
+sudo chown -R jonik:jonik /opt/aihubs
+chmod 755 /opt/aihubs /opt/aihubs/data /opt/aihubs/data/uploads   # nginx (www-data) reads uploads
+
+cd /opt/aihubs
+git clone <api repo> AgentsHub          # read-only GitHub deploy keys
+git clone <client repo> AgentsHub-client
+
+cd AgentsHub/deploy
+cp compose.env.example .env             # check the URLs and paths
+cp api.env.example api.env && chmod 600 api.env
+nano api.env                            # fill in the secrets on the server itself
+
+sudo docker compose -f docker-compose.prod.yml up -d --build
+sudo docker compose -f docker-compose.prod.yml ps        # api and client become "healthy"
+
+# once per new cluster
+sudo docker compose -f docker-compose.prod.yml run --rm tools npm run create-admin
+sudo docker compose -f docker-compose.prod.yml run --rm tools npm run create-search-indexes   # with VOYAGE_API_KEY
+```
+
+The containers run as the image's `node` user (uid 1000). On this server `jonik` is also uid 1000, so the uploads
+directory needs no extra permissions.
+
+## 3. Domain and HTTPS
+
+1. DNS at the registrar: `A` records for `@`, `www` and `api` → the VPS's IP.
+2. nginx:
+   ```bash
+   sudo cp /opt/aihubs/AgentsHub/deploy/nginx/aihubs.conf /etc/nginx/sites-available/aihubs.conf
+   sudo ln -s /etc/nginx/sites-available/aihubs.conf /etc/nginx/sites-enabled/
+   sudo rm -f /etc/nginx/sites-enabled/default
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+3. Certificates (certbot adds the HTTPS parts and the HTTP → HTTPS redirects to the file itself):
+   ```bash
+   sudo apt install -y certbot python3-certbot-nginx
+   sudo certbot --nginx -d aihubs.uz -d www.aihubs.uz -d api.aihubs.uz
+   sudo certbot renew --dry-run
+   ```
+
+## 4. Updating
+
+```bash
+cd /opt/aihubs/AgentsHub && git pull
+cd /opt/aihubs/AgentsHub-client && git pull
+cd /opt/aihubs/AgentsHub/deploy
+sudo docker compose -f docker-compose.prod.yml up -d --build
+sudo docker image prune -f              # old image layers
+```
+
+A change to `SITE_URL`, `API_URL` or `API_WS` needs this rebuild too: they are baked into the client bundle.
+
+## 5. Status and logs
+
+```bash
+sudo docker compose -f docker-compose.prod.yml ps
+sudo docker compose -f docker-compose.prod.yml logs -f --tail=100 api     # or batch, client
+sudo docker stats --no-stream
+```
+
+Logs rotate at 10 MB × 5 files per container (`x-logging`).
+
+## 6. Backups
+
+The M0 cluster has no automatic backups. Until the scheduled job exists (plan step G), back up by hand:
+
+```bash
+# database: the official mongo image's mongodump, so nothing is installed on the host
+sudo docker run --rm -v /opt/aihubs/backups:/backup --env-file /opt/aihubs/AgentsHub/deploy/api.env mongo:8.0 \
+  sh -c 'mongodump --uri="$MONGODB_PROD" --gzip --archive=/backup/aihubs-$(date +%F).archive.gz'
+# uploads
+tar -czf /opt/aihubs/backups/uploads-$(date +%F).tar.gz -C /opt/aihubs/data uploads
+```
+
+A backup counts only after a restore into a scratch database has worked.
+
+## 7. Moving to another server
+
+1. New server: section 0, then the directories and clones of section 2.
+2. Copy `deploy/.env`, `deploy/api.env` and `data/uploads/` from the old server (`rsync -a` over SSH).
+3. Atlas: add the new server's IP under Network Access.
+4. `up -d --build`, check the site by the new IP, then point the DNS `A` records to it and run certbot there.
+5. The database stays on Atlas: nothing to dump or restore.

@@ -11,10 +11,10 @@ export const seedNickPrefix = 'seed_';
 export interface SeedMember {
 	nick: string;
 	type: MemberType.CREATOR | MemberType.USER;
-	phone: string; // E.164 (D-25), in a range unlikely to clash with real members (memberPhone is unique)
+	phone: string; // E.164 (D-25), in a range unlikely to clash with real members; used when there is no email (D-68)
 	fullName: string;
 	desc: string;
-	email?: string;
+	email?: string; // D-68: a member with an email is created as an email member (verified email, no phone)
 	telegram?: string; // a Telegram username without '@' (D-59)
 	blocked?: boolean; // set to BLOCK after its interactions, like a member blocked later by an admin
 }

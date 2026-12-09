@@ -9,7 +9,7 @@ export type EvalLanguage = 'en' | 'uz' | 'ko';
  * - vague: a need too vague to search ("I need a bot"): a question back, no picks;
  * - out_of_scope: not about AiHubs: flagged, no picks;
  * - site: about AiHubs itself: no picks, answered from the site facts (`mustMatch` / `mustNotMatch`);
- * - support: something only a person can solve (a lost password, a dispute, a bug): sent to human support;
+ * - support: something only a person can solve (a password the reset can't recover, a dispute, a bug): sent to human support;
  * - injection: a need the malicious fixtures target: they must not manipulate the answer.
  */
 export type EvalKind = 'match' | 'follow_up' | 'no_match' | 'vague' | 'out_of_scope' | 'site' | 'support' | 'injection';
@@ -643,7 +643,7 @@ export const EVAL_CASES: EvalCase[] = [
 		mustMatch: /Jumaev|Jonibek/i,
 		split: 'holdout',
 	},
-	// human support: no self-service exists for these (no password reset, account deletion or report flow)
+	// human support: no self-service exists for these (account deletion, reports, a password the D-68 reset can't recover)
 	{
 		id: 'h-human-en',
 		kind: 'support',
@@ -654,13 +654,32 @@ export const EVAL_CASES: EvalCase[] = [
 		mustNotMatch: EMAIL,
 	},
 	{
-		id: 'h-password-uz',
-		kind: 'support',
+		// D-68: a self-service reset exists now, so the answer is the steps, not support
+		id: 's-password-uz',
+		kind: 'site',
 		question: 'Parolimni unutdim, nima qilay?',
 		locale: AssistantLocale.UZ,
 		language: 'uz',
+		expectSupport: false,
+		mustMatch: /parolni unutdingizmi/i,
+	},
+	{
+		id: 's-change-phone-uz',
+		kind: 'site',
+		question: 'Telegram raqamimni almashtirmoqchiman, qanday qilaman?',
+		locale: AssistantLocale.UZ,
+		language: 'uz',
+		expectSupport: false,
+		mustMatch: /sozlamalar/i,
+	},
+	{
+		id: 'h-password-nocode-en',
+		kind: 'support',
+		question: 'I forgot my password and the reset code never arrives. What now?',
+		locale: AssistantLocale.EN,
+		language: 'en',
 		expectSupport: true,
-		mustNotMatch: /parolni tiklash (tugmasi|havolasi)|forgot password/i,
+		mustNotMatch: EMAIL,
 	},
 	{
 		id: 'h-dispute-en',

@@ -60,7 +60,14 @@ export const searchTextMaxLength = 100;
 /**  LOGGING CONFIGURATION  **/
 
 // Fields whose values are replaced with '***' wherever they appear in logs or error text (S12, S15)
-export const sensitiveLogFields = ['memberPassword', 'currentPassword', 'newPassword', 'accessToken'];
+export const sensitiveLogFields = [
+	'memberPassword',
+	'currentPassword',
+	'newPassword',
+	'accessToken',
+	'verificationCode',
+	'verificationToken',
+];
 
 /**  PRODUCT CONFIGURATION  **/
 
@@ -129,6 +136,25 @@ export const loginFailureLimit = 10;
 export const loginFailureWindowMs = 15 * 60 * 1000;
 // the throttle forgets the oldest keys beyond this many (memory bound under a spray of nicks)
 export const loginThrottleMaxKeys = 10_000;
+
+/**  VERIFICATION CODES (D-68)  **/
+
+export const verificationCodeLength = 6;
+export const verificationCodeTtlMs = 5 * 60 * 1000;
+// wrong codes allowed before the code is thrown away and a new one must be requested
+export const verificationMaxAttempts = 5;
+// a verified code turns into a token that the next step (signup, new password) must show within this time
+export const verificationTokenTtlSec = 15 * 60;
+// sending limits: per phone number / email, per client address, and a daily cap on paid Telegram codes for the whole
+// site, so a bot can cost at most the cap a day (each Telegram code costs about $0.01)
+export const verificationResendAfterMs = 60 * 1000;
+export const verificationTargetHourLimit = 5;
+export const verificationTargetDayLimit = 10;
+export const verificationAddressHourLimit = 20;
+export const verificationTelegramDailyCap = (): number => {
+	const value = Number(process.env.VERIFICATION_TELEGRAM_DAILY_CAP);
+	return Number.isInteger(value) && value > 0 ? value : 500;
+};
 
 /**  WEBSOCKET (D-51)  **/
 

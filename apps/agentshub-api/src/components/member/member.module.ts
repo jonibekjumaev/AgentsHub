@@ -9,6 +9,8 @@ import { AuthModule } from '../auth/auth.module';
 import { ViewModule } from '../view/view.module';
 import { LikeModule } from '../like/like.module';
 import FollowSchema from '../../schemas/Follow.model';
+import { VerificationModule } from '../verification/verification.module';
+import { SocketModule } from '../../socket/socket.module';
 
 @Module({
 	imports: [
@@ -27,6 +29,8 @@ import FollowSchema from '../../schemas/Follow.model';
 		AuthModule,
 		ViewModule,
 		LikeModule,
+		VerificationModule, // D-68: signup reads the verification token
+		SocketModule, // D-68: a password change closes the member's open sockets
 	], //Step -3
 	providers: [MemberResolver, MemberContactResolver, MemberService, LoginThrottle],
 	exports: [MemberService],

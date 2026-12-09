@@ -32,7 +32,7 @@ describe('AuthService', () => {
 		service = moduleRef.get(AuthService);
 	});
 
-	describe('the token carries only _id, memberType and memberNick (S9)', () => {
+	describe('the token carries only _id, memberType, memberNick (S9) and the session generation tv (D-68)', () => {
 		it('createToken signs exactly these claims, whatever the member holds', async () => {
 			const member = {
 				_id: memberId,
@@ -46,21 +46,32 @@ describe('AuthService', () => {
 			} as unknown as Member;
 			const decoded = jwtService.decode<Record<string, unknown>>(await service.createToken(member));
 
-			expect(Object.keys(decoded).sort()).toEqual(['_id', 'iat', 'memberNick', 'memberType']);
-			expect(decoded).toMatchObject(claims);
+			expect(Object.keys(decoded).sort()).toEqual(['_id', 'iat', 'memberNick', 'memberType', 'tv']);
+			expect(decoded).toMatchObject({ ...claims, tv: 0 });
+		});
+
+		it("createToken writes the member's current generation (D-68)", async () => {
+			const member = { _id: memberId, memberType: MemberType.USER, memberNick: 'alice', memberTokenVersion: 3 };
+			const decoded = jwtService.decode<Record<string, unknown>>(
+				await service.createToken(member as unknown as Member),
+			);
+			expect(decoded.tv).toBe(3);
 		});
 
 		it('verifyToken drops extra claims of an old token', async () => {
 			const oldToken = await jwtService.signAsync({ ...claims, memberPhone: '+998901234567' });
 			const result = await service.verifyToken(oldToken);
 
-			expect(result).toEqual({ _id: memberId, memberType: MemberType.CREATOR, memberNick: 'alice' });
+			// a token from before D-68 has no tv: it counts as generation 0
+			expect(result).toEqual({ _id: memberId, memberType: MemberType.CREATOR, memberNick: 'alice', tokenVersion: 0 });
 		});
 
 		it.each([
 			['no _id', { memberType: MemberType.USER, memberNick: 'alice' }],
 			['a malformed _id', { ...claims, _id: 'abc' }],
 			['no memberType', { _id: claims._id, memberNick: 'alice' }],
+			['a tv that is not a whole number ≥ 0', { ...claims, tv: -1 }],
+			['a tv that is a string', { ...claims, tv: '1' }],
 		])('verifyToken rejects a token with %s', async (_label, payload) => {
 			await expectHttpError(
 				service.verifyToken(await jwtService.signAsync(payload)),
@@ -122,6 +133,40 @@ describe('AuthService', () => {
 
 			expect(memberModel.findById).toHaveBeenCalledWith(memberId);
 			expect(result).toEqual({ _id: memberId, memberType: MemberType.CREATOR, memberNick: 'alice_new' });
+		});
+
+		it('a token from before the last password change → 401 NOT_AUTHENTICATED (D-68)', async () => {
+			memberModel.resolve('findById', {
+				_id: memberId,
+				memberStatus: MemberStatus.ACTIVE,
+				...claims,
+				memberTokenVersion: 2,
+			});
+
+			await expectHttpError(
+				service.authenticate(bearer(await jwtService.signAsync({ ...claims, tv: 1 }))),
+				UnauthorizedException,
+				Message.NOT_AUTHENTICATED,
+			);
+		});
+
+		it('a token of the current generation passes; a member without the field is generation 0 (D-68)', async () => {
+			memberModel.resolve('findById', {
+				_id: memberId,
+				memberStatus: MemberStatus.ACTIVE,
+				...claims,
+				memberTokenVersion: 2,
+			});
+			await expect(
+				service.authenticate(bearer(await jwtService.signAsync({ ...claims, tv: 2 }))),
+			).resolves.toMatchObject({
+				memberNick: 'alice',
+			});
+
+			memberModel.resolve('findById', { _id: memberId, memberStatus: MemberStatus.ACTIVE, ...claims });
+			await expect(service.authenticate(bearer(await jwtService.signAsync(claims)))).resolves.toMatchObject({
+				memberNick: 'alice',
+			});
 		});
 	});
 });

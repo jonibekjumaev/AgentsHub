@@ -1,0 +1,90 @@
+# AiHubs in production (docs/DEPLOY.md). Run from this directory:
+#   sudo docker compose -f docker-compose.prod.yml up -d --build
+#
+# - MongoDB is Atlas (MONGODB_PROD in api.env): vector search needs it (D-52), so there is no database container.
+# - Ports listen on 127.0.0.1 only: Docker's published ports bypass ufw, so nothing here is reachable from outside
+#   except through the host's nginx (deploy/nginx/aihubs.conf), which also terminates HTTPS.
+# - Variables in ${...} come from deploy/.env (copy compose.env.example); secrets live in deploy/api.env.
+name: aihubs
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '5'
+
+services:
+  api:
+    build:
+      context: ..
+      target: runtime
+    image: aihubs-api
+    restart: unless-stopped
+    env_file: api.env
+    environment:
+      NODE_ENV: production
+      PORT_API: '3005'
+    ports:
+      - '127.0.0.1:3005:3005'
+    volumes:
+      - ${UPLOADS_DIR:?set UPLOADS_DIR in deploy/.env}:/app/uploads
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3005/graphql',{method:'POST',headers:{'content-type':'application/json'},body:'{\"query\":\"{__typename}\"}'}).then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+    logging: *logging
+
+  batch:
+    # the same build as `api` (cached), so `up --build` never tries to pull aihubs-api from a registry
+    build:
+      context: ..
+      target: runtime
+    image: aihubs-api
+    command: ['node', 'dist/apps/agentshub-batch/main']
+    restart: unless-stopped
+    depends_on:
+      - api
+    env_file: api.env
+    environment:
+      NODE_ENV: production
+      PORT_BATCH: '3008'
+    volumes:
+      - ${UPLOADS_DIR:?set UPLOADS_DIR in deploy/.env}:/app/uploads
+    logging: *logging
+
+  client:
+    build:
+      context: ${CLIENT_DIR:?set CLIENT_DIR in deploy/.env}
+      target: runtime
+      args:
+        NEXT_PUBLIC_API_URL: ${API_URL:?set API_URL in deploy/.env}
+        NEXT_PUBLIC_API_GRAPHQL_URL: ${API_URL}/graphql
+        NEXT_PUBLIC_API_WS: ${API_WS:?set API_WS in deploy/.env}
+        NEXT_PUBLIC_SITE_URL: ${SITE_URL:?set SITE_URL in deploy/.env}
+    image: aihubs-client
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - '127.0.0.1:3000:3000'
+    logging: *logging
+
+  # One-off scripts, never started by `up`:
+  #   sudo docker compose -f docker-compose.prod.yml run --rm tools npm run create-admin
+  tools:
+    build:
+      context: ..
+      target: tools
+    image: aihubs-tools
+    profiles: ['tools']
+    env_file: api.env
+    environment:
+      NODE_ENV: production
+    volumes:
+      - ${UPLOADS_DIR:?set UPLOADS_DIR in deploy/.env}:/app/uploads

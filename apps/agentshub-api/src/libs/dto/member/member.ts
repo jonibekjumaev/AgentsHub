@@ -44,8 +44,9 @@ export class Member {
 	@Field(() => MemberAuthType)
 	memberAuthType!: MemberAuthType;
 
-	@Field(() => String)
-	memberPhone!: string;
+	/** D-68: private. Only the member themself and admins get it; everyone else gets null (MemberContactResolver) */
+	@Field(() => String, { nullable: true })
+	memberPhone?: string;
 
 	@Field(() => String)
 	memberNick!: string;
@@ -58,11 +59,17 @@ export class Member {
 	@Field(() => String)
 	memberImage!: string;
 
-	/** Guests get null; resolved only in MemberContactResolver (D-07) */
+	/** D-68: the verified email of an email member; private like memberPhone (MemberContactResolver) */
 	@Field(() => String, { nullable: true })
 	memberEmail?: string;
 
-	/** Telegram username without '@' (D-59). Guests get null, like memberEmail */
+	// D-68: when the phone number / email was verified. Not in the GraphQL type
+	memberPhoneVerifiedAt?: Date;
+	memberEmailVerifiedAt?: Date;
+	// D-68: the session generation, the tv claim of access tokens. Not in the GraphQL type
+	memberTokenVersion?: number;
+
+	/** Telegram username without '@' (D-59): the public contact. Guests get null (D-07) */
 	@Field(() => String, { nullable: true })
 	memberTelegram?: string;
 

@@ -5,6 +5,7 @@ import { BriefService } from '../../apps/agentshub-api/src/components/brief/brie
 import { CommentService } from '../../apps/agentshub-api/src/components/comment/comment.service';
 import { FollowService } from '../../apps/agentshub-api/src/components/follow/follow.service';
 import { MemberService } from '../../apps/agentshub-api/src/components/member/member.service';
+import { VerificationChannel } from '../../apps/agentshub-api/src/libs/enums/verification.enum';
 import { ProductService } from '../../apps/agentshub-api/src/components/product/product.service';
 import { BoardArticleInput } from '../../apps/agentshub-api/src/libs/dto/board-article/board-article.input';
 import { BriefInput } from '../../apps/agentshub-api/src/libs/dto/brief/brief.input';
@@ -52,12 +53,10 @@ async function main(): Promise<void> {
 	// every input is checked against the API's DTOs before anything is deleted
 	const memberInputs = await Promise.all(
 		seedMembers.map((member) =>
-			validated(MemberInput, {
-				memberNick: member.nick,
-				memberPassword: env.SEED_PASSWORD,
-				memberPhone: member.phone,
-				memberType: member.type,
-			}),
+			// D-68: seed members are created already verified (createMember), so no verification token
+			validated(MemberInput, { memberNick: member.nick, memberPassword: env.SEED_PASSWORD, memberType: member.type }, [
+				'verificationToken',
+			]),
 		),
 	);
 	const productInputs = await Promise.all(
@@ -116,14 +115,17 @@ async function main(): Promise<void> {
 		const typeOf = (nick: string): MemberType => seedMembers.find((member) => member.nick === nick)!.type;
 
 		for (const [index, member] of seedMembers.entries()) {
-			const created = await memberService.signup(memberInputs[index]);
+			// D-68: members with an email verified by email, the others by Telegram, so both kinds exist in dev
+			const verified = member.email
+				? { channel: VerificationChannel.EMAIL, target: member.email }
+				: { channel: VerificationChannel.TELEGRAM, target: member.phone };
+			const created = await memberService.createMember(memberInputs[index], verified);
 			const memberId = created._id;
 			ids.set(member.nick, memberId);
 
 			const profile = await validated(MemberUpdate, {
 				memberFullName: member.fullName,
 				memberDesc: member.desc,
-				memberEmail: member.email,
 				memberTelegram: member.telegram,
 			});
 			await memberService.updateMember(memberId, profile);

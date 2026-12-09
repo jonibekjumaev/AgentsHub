@@ -8,7 +8,16 @@ import {
 	LoginInput,
 	MemberInput,
 	MembersInquiry,
+	PasswordResetCheck,
+	PasswordResetRequest,
+	ResetPasswordInput,
 } from '../../libs/dto/member/member.input';
+import {
+	PasswordResetRequested,
+	VerificationCodeSent,
+	VerificationPassed,
+} from '../../libs/dto/verification/verification';
+import { ChannelChangeCheck, ChannelChangeRequest } from '../../libs/dto/verification/verification.input';
 import { CreatorFacets, CreatorStats, Member, Members } from '../../libs/dto/member/member';
 import {
 	BadRequestException,
@@ -83,14 +92,65 @@ export class MemberResolver {
 		return await this.memberService.updateMember(memberId, input);
 	}
 
+	/** D-68: returns the member with a fresh accessToken; every other session has ended. */
 	@UseGuards(AuthGuard)
-	@Mutation(() => Boolean)
+	@Mutation(() => Member)
 	public async changePassword(
 		@Args('input') input: ChangePasswordInput,
 		@AuthMember('_id') memberId: ObjectId,
-	): Promise<boolean> {
+	): Promise<Member> {
 		console.log('Mutation: changePassword'); // never log the input: it holds passwords
 		return await this.memberService.changePassword(memberId, input);
+	}
+
+	/**
+	 * D-68 "Forgot password", for guests: 1) a code to the nick's verified phone (Telegram) or email, 2) the code → a
+	 * token, 3) the token + a new password → logged in, every other session ended.
+	 */
+	@Mutation(() => PasswordResetRequested)
+	public requestPasswordReset(
+		@Args('input') input: PasswordResetRequest,
+		@Context('req') req?: Request,
+	): PasswordResetRequested {
+		console.log('Mutation: requestPasswordReset');
+		return this.memberService.requestPasswordReset(input.memberNick, req?.ip ?? 'unknown');
+	}
+
+	@Mutation(() => VerificationPassed)
+	public async verifyPasswordResetCode(@Args('input') input: PasswordResetCheck): Promise<VerificationPassed> {
+		console.log('Mutation: verifyPasswordResetCode'); // never log the input: it holds the code
+		return await this.memberService.verifyPasswordResetCode(input.memberNick, input.verificationCode);
+	}
+
+	@Mutation(() => Member)
+	public async resetPassword(@Args('input') input: ResetPasswordInput): Promise<Member> {
+		console.log('Mutation: resetPassword'); // never log the input: it holds the token and the password
+		return await this.memberService.resetPassword(input.verificationToken, input.newPassword);
+	}
+
+	/**
+	 * D-68 step 5: change (or add) the verified phone number (Telegram) or email. 1) current password + the new one → a
+	 * code to it, 2) the code → the member with the new channel; sessions go on.
+	 */
+	@UseGuards(AuthGuard)
+	@Mutation(() => VerificationCodeSent)
+	public async requestChannelChangeCode(
+		@Args('input') input: ChannelChangeRequest,
+		@AuthMember('_id') memberId: ObjectId,
+		@Context('req') req?: Request,
+	): Promise<VerificationCodeSent> {
+		console.log('Mutation: requestChannelChangeCode'); // never log the input: it holds the password
+		return await this.memberService.requestChannelChange(memberId, input, req?.ip ?? 'unknown');
+	}
+
+	@UseGuards(AuthGuard)
+	@Mutation(() => Member)
+	public async changeVerifiedChannel(
+		@Args('input') input: ChannelChangeCheck,
+		@AuthMember('_id') memberId: ObjectId,
+	): Promise<Member> {
+		console.log('Mutation: changeVerifiedChannel'); // never log the input: it holds the code
+		return await this.memberService.changeVerifiedChannel(memberId, input);
 	}
 
 	@UseGuards(WithoutGuard)

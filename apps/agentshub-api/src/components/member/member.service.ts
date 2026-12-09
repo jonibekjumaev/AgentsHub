@@ -4,6 +4,7 @@ import {
 	Injectable,
 	InternalServerErrorException,
 	NotFoundException,
+	OnApplicationBootstrap,
 	UnauthorizedException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -17,7 +18,18 @@ import {
 	MemberInput,
 	MembersInquiry,
 } from '../../libs/dto/member/member.input';
-import { MemberStatus, MemberType } from '../../libs/enums/member.enum';
+import { MemberAuthType, MemberStatus, MemberType } from '../../libs/enums/member.enum';
+import { VerificationChannel, VerificationPurpose } from '../../libs/enums/verification.enum';
+import { VerificationService } from '../verification/verification.service';
+import { MemberPublisher } from '../../socket/member.publisher';
+import {
+	PasswordResetRequested,
+	VerificationCodeSent,
+	VerificationPassed,
+} from '../../libs/dto/verification/verification';
+import { ChannelChangeCheck, ChannelChangeRequest } from '../../libs/dto/verification/verification.input';
+import type { VerifiedTarget } from '../verification/verification.service';
+import { normalizeTarget } from '../verification/verification-target';
 import { AgentCategory } from '../../libs/enums/agent-category.enum';
 import { ProductStatus } from '../../libs/enums/product.enum';
 import { Direction, Message } from '../../libs/enums/common.enum';
@@ -40,25 +52,104 @@ import {
 	lookupAuthMemberFollowed,
 	lookupAuthMemberLiked,
 	shapeInToMongoObjectId,
+	verificationCodeTtlMs,
+	verificationResendAfterMs,
 } from '../../libs/config';
 import { describeDbError, isDuplicateKeyError } from '../../libs/utils';
 import { memberBlockedException } from '../../libs/errors';
 
+type ResettableMember = Pick<
+	Member,
+	| '_id'
+	| 'memberAuthType'
+	| 'memberPhone'
+	| 'memberPhoneVerifiedAt'
+	| 'memberEmail'
+	| 'memberEmailVerifiedAt'
+	| 'memberTokenVersion'
+>;
+
+/** D-68: where reset codes go: the verified channel of the member's signup, else the other verified one; none → null. */
+export const resetTarget = (member: ResettableMember): VerifiedTarget | null => {
+	const phone =
+		member.memberPhone && member.memberPhoneVerifiedAt
+			? { channel: VerificationChannel.TELEGRAM, target: member.memberPhone }
+			: null;
+	const email =
+		member.memberEmail && member.memberEmailVerifiedAt
+			? { channel: VerificationChannel.EMAIL, target: member.memberEmail }
+			: null;
+	return member.memberAuthType === MemberAuthType.EMAIL ? (email ?? phone) : (phone ?? email);
+};
+
+/** The member who verified this phone number / email (unverified values never count, D-68). */
+const verifiedTargetFilter = (channel: VerificationChannel, target: string) =>
+	channel === VerificationChannel.TELEGRAM
+		? { memberPhone: target, memberPhoneVerifiedAt: { $exists: true } }
+		: { memberEmail: target, memberEmailVerifiedAt: { $exists: true } };
+
+/** The member's own verified value on this channel, if any (D-68). */
+const verifiedValue = (member: ResettableMember, channel: VerificationChannel): string | undefined =>
+	channel === VerificationChannel.TELEGRAM
+		? member.memberPhoneVerifiedAt
+			? member.memberPhone
+			: undefined
+		: member.memberEmailVerifiedAt
+			? member.memberEmail
+			: undefined;
+
+/** A verified identity on `channel`, as stored on the member; memberAuthType follows the channel. */
+const identityFor = ({ channel, target }: VerifiedTarget, now: Date) =>
+	channel === VerificationChannel.TELEGRAM
+		? { memberAuthType: MemberAuthType.TELEGRAM, memberPhone: target, memberPhoneVerifiedAt: now }
+		: { memberAuthType: MemberAuthType.EMAIL, memberEmail: target, memberEmailVerifiedAt: now };
+
+/** What a new account needs besides its verified phone number or email (D-68). */
+export type NewAccount = Pick<MemberInput, 'memberNick' | 'memberPassword' | 'memberType'>;
+
 @Injectable()
-export class MemberService {
+export class MemberService implements OnApplicationBootstrap {
 	constructor(
 		@InjectModel('Member') private readonly memberModel: Model<Member>,
 		@InjectModel('Follow') private readonly followModel: Model<Follower | Following>,
 		private authService: AuthService,
 		private viewService: ViewService,
 		private likeService: LikeService,
+		private verificationService: VerificationService,
+		private publisher: MemberPublisher,
 	) {}
 
+	/**
+	 * D-68: before D-68 every phone number was unique (index memberPhone_1), verified or not. Now only verified numbers
+	 * are (memberPhone_verified), so the old index goes, or an unverified number would block its real owner.
+	 */
+	public async onApplicationBootstrap(): Promise<void> {
+		try {
+			await this.memberModel.collection.dropIndex('memberPhone_1');
+			console.log('MemberService: dropped the pre-D-68 index memberPhone_1');
+		} catch {
+			// already gone (or the collection doesn't exist yet): nothing to do
+		}
+	}
+
+	/** D-68: the phone number or email comes from the verification token, never from the input. */
 	public async signup(input: MemberInput): Promise<Member> {
-		input.memberPassword = await this.authService.hashPassword(input.memberPassword);
+		const verified = await this.verificationService.readToken(input.verificationToken, VerificationPurpose.SIGNUP);
+		const { memberNick, memberPassword, memberType } = input;
+		return await this.createMember({ memberNick, memberPassword, memberType }, verified);
+	}
+
+	/**
+	 * Creates a member whose phone number or email is already verified: signup above, and the trusted scripts (seed,
+	 * create-admin) that set it from their own config. memberAuthType follows the channel.
+	 */
+	public async createMember(account: NewAccount, verified: VerifiedTarget, now: Date = new Date()): Promise<Member> {
+		await this.verificationService.assertTargetFree(verified);
+		const identity = identityFor(verified, now);
+		const memberPassword = await this.authService.hashPassword(account.memberPassword);
 
 		try {
-			const newMember = await this.memberModel.create(input);
+			const newMember = await this.memberModel.create({ ...account, memberPassword, ...identity });
 			const result: Member = newMember.toObject();
 			delete result.memberPassword; // the hash never leaves the service (S14)
 			result.accessToken = await this.authService.createToken(result);
@@ -110,7 +201,11 @@ export class MemberService {
 	}
 
 	/** D-24: the only way to change a password. Existing tokens stay valid (no revocation in the MVP). */
-	public async changePassword(memberId: ObjectId, input: ChangePasswordInput): Promise<boolean> {
+	/**
+	 * D-24, D-68: needs the current password. Every session from before ends (memberTokenVersion + 1, open sockets
+	 * closed), so whoever knew the old password is out; this session continues with the returned token.
+	 */
+	public async changePassword(memberId: ObjectId, input: ChangePasswordInput): Promise<Member> {
 		const { currentPassword, newPassword } = input;
 		if (newPassword === currentPassword) throw new BadRequestException(Message.SAME_PASSWORD);
 
@@ -124,10 +219,179 @@ export class MemberService {
 		if (!isMatch) throw new BadRequestException(Message.WRONG_PASSWORD);
 
 		const memberPassword = await this.authService.hashPassword(newPassword);
-		const result = await this.memberModel.updateOne(search, { $set: { memberPassword } }).exec();
-		if (!result.modifiedCount) throw new InternalServerErrorException(Message.UPDATE_FAILED);
+		return await this.replacePassword(search, memberPassword);
+	}
 
+	/**
+	 * D-68 "Forgot password", step 1. Answers at once and the same way whether or not the nick exists, is ACTIVE or has
+	 * a verified channel (D-27: nothing tells a stranger which nicks exist, not even the time it takes); the code is sent
+	 * in the background. Sending limits still apply there, so a bot gains nothing: a refused send is only logged.
+	 */
+	public requestPasswordReset(memberNick: string, address: string): PasswordResetRequested {
+		void this.sendResetCode(memberNick, address).catch((err: unknown) => {
+			// the member sees "code sent"; a limit, "not on Telegram" or a provider error only shows here
+			console.log('Password reset code not sent:', err instanceof Error ? err.message : err);
+		});
+		return { resendAfterSec: verificationResendAfterMs / 1000, expiresInSec: verificationCodeTtlMs / 1000 };
+	}
+
+	/** The background half of requestPasswordReset; resolves to false when there was nobody to send to. */
+	public async sendResetCode(memberNick: string, address: string): Promise<boolean> {
+		const member = await this.findResettable(memberNick);
+		const target = member && resetTarget(member);
+		if (!target) return false;
+		await this.verificationService.requestCode(
+			VerificationPurpose.RESET_PASSWORD,
+			target.channel,
+			target.target,
+			address,
+		);
 		return true;
+	}
+
+	/**
+	 * Step 2: the code → a 15-minute token for step 3. An unknown nick fails exactly like a wrong code. The token holds
+	 * the member's current session generation, so it works once: the reset raises it.
+	 */
+	public async verifyPasswordResetCode(memberNick: string, code: string): Promise<VerificationPassed> {
+		const member = await this.findResettable(memberNick);
+		const target = member && resetTarget(member);
+		if (!member || !target) throw new BadRequestException(Message.VERIFICATION_CODE_INVALID);
+		return await this.verificationService.verifyCode(
+			VerificationPurpose.RESET_PASSWORD,
+			target.channel,
+			target.target,
+			code,
+			{ sessionVersion: member.memberTokenVersion ?? 0 },
+		);
+	}
+
+	/**
+	 * Step 3: the new password. Ends every session like changePassword (D-68 step 3) and returns the member with a
+	 * token, so the member is logged in. A used, expired or forged token → VERIFICATION_TOKEN_INVALID.
+	 */
+	public async resetPassword(verificationToken: string, newPassword: string): Promise<Member> {
+		const { channel, target, sessionVersion } = await this.verificationService.readToken(
+			verificationToken,
+			VerificationPurpose.RESET_PASSWORD,
+		);
+		if (sessionVersion === undefined) throw new BadRequestException(Message.VERIFICATION_TOKEN_INVALID);
+
+		const search = {
+			...verifiedTargetFilter(channel, target),
+			memberStatus: MemberStatus.ACTIVE,
+			memberTokenVersion: sessionVersion === 0 ? { $in: [0, null] } : sessionVersion,
+		};
+		const memberPassword = await this.authService.hashPassword(newPassword);
+		return await this.replacePassword(
+			search,
+			memberPassword,
+			() => new BadRequestException(Message.VERIFICATION_TOKEN_INVALID),
+		);
+	}
+
+	/**
+	 * D-68 step 5, 1/2: a code to a new phone number (Telegram) or email. Needs the current password, so a stolen session
+	 * alone can't move the channel that password resets go to. The code is bound to this member (`subject`): another
+	 * account can't use it. Whether another member already verified the target is checked only after the code, like at
+	 * signup, so this step tells nobody which numbers or emails have accounts.
+	 */
+	public async requestChannelChange(
+		memberId: ObjectId,
+		input: ChannelChangeRequest,
+		address: string,
+	): Promise<VerificationCodeSent> {
+		const { channel, currentPassword } = input;
+		const member = await this.memberModel
+			.findOne({ _id: memberId, memberStatus: MemberStatus.ACTIVE })
+			.select('+memberPassword')
+			.lean<ResettableMember & Pick<Member, 'memberPassword'>>()
+			.exec();
+		if (!member) throw new UnauthorizedException(Message.NOT_AUTHENTICATED);
+
+		const isMatch =
+			!!member.memberPassword && (await this.authService.comparePassword(currentPassword, member.memberPassword));
+		if (!isMatch) throw new BadRequestException(Message.WRONG_PASSWORD);
+
+		const target = normalizeTarget(channel, input.target);
+		if (verifiedValue(member, channel) === target) throw new BadRequestException(Message.CHANNEL_UNCHANGED);
+
+		return await this.verificationService.requestCode(VerificationPurpose.CHANGE_CHANNEL, channel, target, address, {
+			subject: String(memberId),
+		});
+	}
+
+	/**
+	 * D-68 step 5, 2/2: the right code makes the new phone number or email the member's verified one and the channel
+	 * reset codes go to (memberAuthType). The other channel stays as it is. Sessions go on: the token holds no contacts
+	 * and nothing secret changed.
+	 */
+	public async changeVerifiedChannel(memberId: ObjectId, input: ChannelChangeCheck): Promise<Member> {
+		const verified = await this.verificationService.checkCode(
+			VerificationPurpose.CHANGE_CHANNEL,
+			input.channel,
+			input.target,
+			input.verificationCode,
+			{ subject: String(memberId) },
+		);
+		await this.verificationService.assertTargetFree(verified, memberId);
+
+		let updated: Member | null;
+		try {
+			updated = await this.memberModel
+				.findOneAndUpdate(
+					{ _id: memberId, memberStatus: MemberStatus.ACTIVE },
+					{ $set: identityFor(verified, new Date()) },
+					{ new: true },
+				)
+				.lean<Member>()
+				.exec();
+		} catch (err) {
+			// another member verified the same target in between (partial unique index, D-68 step 2)
+			if (isDuplicateKeyError(err)) throw new ConflictException(Message.TARGET_ALREADY_REGISTERED);
+			throw err;
+		}
+		if (!updated) throw new UnauthorizedException(Message.NOT_AUTHENTICATED);
+		return updated;
+	}
+
+	/** An ACTIVE member by nick, with what a reset needs. Blocked and deleted members can't reset (D-23). */
+	private async findResettable(memberNick: string): Promise<ResettableMember | null> {
+		return await this.memberModel
+			.findOne({ memberNick, memberStatus: MemberStatus.ACTIVE })
+			.select('memberAuthType memberPhone memberPhoneVerifiedAt memberEmail memberEmailVerifiedAt memberTokenVersion')
+			.lean<ResettableMember>()
+			.exec();
+	}
+
+	/**
+	 * Stores a new password hash and ends every session (D-68): memberTokenVersion + 1 in the same update, open sockets
+	 * closed. Returns the member with a token of the new generation. Shared by changePassword and password reset.
+	 */
+	public async replacePassword(
+		search: Record<string, unknown>,
+		memberPassword: string,
+		notMatched: () => Error = () => new InternalServerErrorException(Message.UPDATE_FAILED),
+	): Promise<Member> {
+		const updated = await this.memberModel
+			.findOneAndUpdate(search, { $set: { memberPassword }, $inc: { memberTokenVersion: 1 } }, { new: true })
+			.lean<Member>()
+			.exec();
+		if (!updated) throw notMatched();
+
+		this.endSockets(updated._id);
+		delete updated.memberPassword; // the hash never leaves the service (S14)
+		updated.accessToken = await this.authService.createToken(updated);
+		return updated;
+	}
+
+	/** Closing sockets is best effort: the token check refuses them anyway, so a failure here must not fail the change */
+	private endSockets(memberId: ObjectId): void {
+		try {
+			this.publisher.endSessions(memberId);
+		} catch (err) {
+			console.log('Error: MemberPublisher', err instanceof Error ? err.message : err);
+		}
 	}
 
 	/**

@@ -60,3 +60,5 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 uploads
 
 .vscode
+# deploy: real env files (the *.example files are committed)
+/deploy/*.env

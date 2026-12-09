@@ -32,13 +32,15 @@ AgentsHub is a marketplace for AI agents.
 | _id | ObjectId | NN | PK | |
 | memberType | enum MemberType | NN | | `USER`, `CREATOR` or `ADMIN`. Chosen once at signup |
 | memberStatus | enum MemberStatus | NN | | unchanged from Nestar |
-| memberAuthType | enum MemberAuthType | NN | | unchanged from Nestar |
-| memberPhone | string | NN | | unique |
+| memberAuthType | enum MemberAuthType | NN | | `TELEGRAM` or `EMAIL`: the channel verified at signup (D-68); `PHONE` for members from before D-68 |
+| memberPhone | string | | unique among verified | D-68: E.164; Telegram members only; private (the member and admins) |
+| memberPhoneVerifiedAt | date | | | D-68: when the code proved it |
 | memberNick | string | NN | | unique |
 | memberPassword | string | NN | | hashed, never returned (`select: false`) |
 | memberFullName | string | | | |
 | memberImage | string | NN | | default '' — empty means no image, frontend shows a placeholder |
-| memberEmail | string | | | **new**. Contact, visible to logged-in members only |
+| memberEmail | string | | unique among verified | D-68: the verified email of an email member; private (the member and admins) |
+| memberEmailVerifiedAt | date | | | D-68 |
 | memberTelegram | string | | | **new**. Telegram username without `@` (D-59, was `memberWhatsapp`). Contact, visible to logged-in members only |
 | memberDesc | string | | | bio, max 500 characters (D-35) |
 | memberBrowsePrivately | boolean | | | **new** (D-42), default false. Profile visits are only counted, never named. Returned to the member themself only |
@@ -380,6 +382,32 @@ Indexes: TTL `{ expiresAt: 1 }` (expireAfterSeconds 0). A counter goes up with o
 
 Written only by the batch (daily 06:15 UTC); the API reads it, cached for 10 minutes.
 
+### verificationCodes (new, D-68)
+
+| Field | Type | NN | Key | Notes |
+|---|---|---|---|---|
+| _id | ObjectId | NN | PK | |
+| channel | enum VerificationChannel | NN | unique with target, purpose | `TELEGRAM`, `EMAIL` |
+| target | string | NN | | E.164 phone number or lower-cased email |
+| purpose | string | NN | | `SIGNUP`, `RESET_PASSWORD`, `CHANGE_CHANNEL` |
+| codeHash | string | NN | | HMAC-SHA256 of purpose, channel, target and code; the code itself is never stored |
+| attempts | int | NN | | wrong codes so far; the code is deleted after 5 |
+| expiresAt | date | NN | TTL | 5 minutes after sending |
+| createdAt, updatedAt | date | NN | | |
+
+One live code per channel, target and purpose: a new request replaces it. A right code is deleted at once.
+
+### verificationSends (new, D-68)
+
+| Field | Type | NN | Key | Notes |
+|---|---|---|---|---|
+| _id | ObjectId | NN | PK | |
+| channel, target, purpose | | NN | target + createdAt, channel + createdAt | as in verificationCodes |
+| address | string | NN | address + createdAt | client address (TRUST_PROXY) |
+| createdAt | date | NN | TTL 24 h | |
+
+One document per code sent; the sending limits count them.
+
 ### Not included in the MVP
 
 `auths`, `boconfigs` and `mobilemessages` from the Nestar PDF are left out.
@@ -395,6 +423,7 @@ Written only by the batch (daily 06:15 UTC); the API reads it, cached for 10 min
 | ProductPricing | `FREE`, `ONE_TIME`, `SUBSCRIPTION`, `CUSTOM` | products.productPricing |
 | ProductStatus | `ACTIVE`, `PAUSED`, `DELETE` | products.productStatus |
 | BriefStatus | `OPEN`, `CLOSED`, `DELETE` | briefs.briefStatus |
+| VerificationChannel | `TELEGRAM`, `EMAIL` | verificationCodes.channel, verificationSends.channel (D-68) |
 | Currency | `USD`, `UZS` | products.productCurrency, briefs.briefCurrency, offers.offerCurrency (D-65) |
 | BriefBudgetType | `FIXED`, `OPEN_TO_OFFERS` | GraphQL only, not stored: the brief filter and counts (D-44); `FIXED` = `briefBudget` is set |
 | LikeGroup | `MEMBER`, `PRODUCT`, `ARTICLE` | likes.likeGroup |
@@ -433,7 +462,7 @@ All other enums (MemberStatus, MemberAuthType, article and notice enums, Notific
 
 1. Only `CREATOR` members can create, update or delete Products.
 2. Only `USER` members can create, update, close or delete Briefs.
-3. `memberEmail` and `memberTelegram` are returned only to authenticated requests.
+3. `memberTelegram` is returned only to authenticated requests; `memberPhone` and `memberEmail` only to the member themself and admins (D-68).
 4. `productPrice` follows D-03 and D-65, `briefBudget` follows D-04 and D-65, and `briefDeadline` follows D-05 in `docs/decisions.md`.
 5. Counters (`memberProducts`, `productLikes`, `briefViews`, …) change only through service methods, never directly from client input.
 6. Filter counts (`getProductFacets`, D-43) use the same match rules as `getProducts` over `ACTIVE` products; each group (category, pricing) is counted without its own filter.

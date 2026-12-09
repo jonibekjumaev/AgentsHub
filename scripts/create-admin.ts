@@ -3,6 +3,8 @@ import { Connection } from 'mongoose';
 import { MemberService } from '../apps/agentshub-api/src/components/member/member.service';
 import { MemberInput } from '../apps/agentshub-api/src/libs/dto/member/member.input';
 import { MemberType } from '../apps/agentshub-api/src/libs/enums/member.enum';
+import { VerificationChannel } from '../apps/agentshub-api/src/libs/enums/verification.enum';
+import { normalizeTarget } from '../apps/agentshub-api/src/components/verification/verification-target';
 import { createScriptContext, isProduction, requireEnv, runScript, ScriptError, validated } from './script-utils';
 
 /**
@@ -29,15 +31,18 @@ export async function createAdminIfMissing(
 	}
 
 	// the signup rules (nick length, D-25 phone, D-26 password); memberType is the one rule an admin skips (D-14)
-	const input = await validated(
-		MemberInput,
-		{ memberNick: env.ADMIN_NICK, memberPassword: env.ADMIN_PASSWORD, memberPhone: env.ADMIN_PHONE },
-		['memberType'],
-	);
+	const input = await validated(MemberInput, { memberNick: env.ADMIN_NICK, memberPassword: env.ADMIN_PASSWORD }, [
+		'memberType',
+		'verificationToken',
+	]);
 	input.memberType = MemberType.ADMIN;
 
-	// signup hashes the password like every other member (AuthService.hashPassword)
-	await app.get(MemberService).signup(input);
+	// D-68: ADMIN_PHONE becomes the admin's verified Telegram number (the owner sets it in .env), so password reset
+	// works for the admin too. createMember hashes the password like every signup (AuthService.hashPassword)
+	await app.get(MemberService).createMember(input, {
+		channel: VerificationChannel.TELEGRAM,
+		target: normalizeTarget(VerificationChannel.TELEGRAM, env.ADMIN_PHONE),
+	});
 	return { nick: env.ADMIN_NICK, created: true };
 }
 
