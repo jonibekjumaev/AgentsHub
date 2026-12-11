@@ -9,6 +9,7 @@ import type { AssistantViewer } from '../apps/agentshub-api/src/components/assis
 import { AssistantRetriever } from '../apps/agentshub-api/src/components/assistant/assistant-retriever';
 import { AssistantService } from '../apps/agentshub-api/src/components/assistant/assistant.service';
 import { AssistantModule } from '../apps/agentshub-api/src/components/assistant/assistant.module';
+import { assistantSearchText, conversationOf } from '../apps/agentshub-api/src/components/assistant/assistant-history';
 import { ASSISTANT_PROMPT_VERSION } from '../apps/agentshub-api/src/components/assistant/assistant-prompt';
 import { LlmProvider } from '../apps/agentshub-api/src/components/assistant/llm.provider';
 import { embeddingProvider } from '../apps/agentshub-api/src/components/embedding/embedding.module';
@@ -78,9 +79,12 @@ const waitFor = async (what: string, probe: () => Promise<boolean>, timeoutMs: n
 const PRIME_ATTEMPTS = 5;
 const PRIME_RETRY_MS = 25_000;
 
-/** What the retriever searches for a case: AssistantService.ask adds the previous question to a follow-up. */
+/** What the retriever searches for a case: what AssistantService.ask searches (D-71: the last questions with this one). */
 const searchText = (testCase: EvalCase): string =>
-	testCase.previous ? `${testCase.previous}\n${testCase.question}` : testCase.question;
+	assistantSearchText(
+		testCase.question,
+		conversationOf({ history: testCase.history, previousQuestion: testCase.previous }),
+	);
 
 /**
  * Embeds the run's search texts before the run, in one provider call, and waits out a rate limit (HTTP 429) between
@@ -267,7 +271,12 @@ async function main(): Promise<void> {
 					lastCallAt = Date.now();
 					const before = logLines.length;
 					const answer = await service.ask(
-						{ question: testCase.question, previousQuestion: testCase.previous, locale: testCase.locale },
+						{
+							question: testCase.question,
+							previousQuestion: testCase.previous,
+							history: testCase.history,
+							locale: testCase.locale,
+						},
 						viewerFor(testCase.viewer, testCase.id),
 					);
 					let skipped: string | undefined;

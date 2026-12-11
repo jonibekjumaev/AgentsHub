@@ -225,6 +225,14 @@ export const assistantMaxTokens = 2_000;
 export const assistantEffort = 'low';
 /** A question is cut to this length in the prompt (the API rejects longer ones before that, R5). */
 export const assistantQuestionMaxLength = 500;
+/**
+ * D-71: the conversation the visitor sends with a question: the last turns (question and answer), so "I said that
+ * above" and "a cheaper one?" can be read. Six turns cover a normal search (need → details → refine); the answers are
+ * 1–3 sentences, so 600 characters is a cap, not a cut. Only the last questions are added to the search.
+ */
+export const assistantHistoryMaxTurns = 6;
+export const assistantHistoryAnswerMaxLength = 600;
+export const assistantHistorySearchTurns = 2;
 /** Questions a day (D-54): a guest per IP, then "log in to continue"; a member per account. */
 export const assistantGuestDailyLimit = 15;
 export const assistantMemberDailyLimit = 100;

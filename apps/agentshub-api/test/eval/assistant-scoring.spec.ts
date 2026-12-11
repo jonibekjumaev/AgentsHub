@@ -77,6 +77,9 @@ describe('detectLanguage', () => {
 		['InstaReply fits your cafe.', 'en'],
 		['InstaReply Instagram xabarlariga avtomatik javob qaytaradi.', 'uz'],
 		['ClinicDesk books patient appointments over Telegram.', 'en'],
+		// the currency's Uzbek spelling inside English is still English; Uzbek prose about it is still Uzbek
+		['Prices are in US dollars (USD) or Uzbek soʻm (UZS), as the creator set them.', 'en'],
+		["Narxlar AQSh dollari yoki o'zbek soʻmida ko'rsatiladi.", 'uz'],
 	])('%s → %s', (text, language) => {
 		expect(detectLanguage(text)).toBe(language);
 	});

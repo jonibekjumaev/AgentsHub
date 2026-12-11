@@ -998,7 +998,7 @@ mutation ($input: AssistantInput!) {
 }
 ```
 
-- `input.question`: 1–500 characters (blank after trimming → `BAD_REQUEST`). `input.previousQuestion` (optional, up to 500): the visitor's previous question in the open conversation, so a follow-up ("a cheaper one?") is understood; send only the last one, and none after the conversation is cleared. `input.locale`: `EN` / `UZ` / `KO`, the site's current language; the answer follows the question's language, and the site language when the question's is unclear.
+- `input.question`: 1–500 characters (blank after trimming → `BAD_REQUEST`). `input.history` (optional, D-71): the open conversation's last answered turns, oldest first, at most 6, each `{ question, answer }` (question up to 500, answer up to 600 characters: the answer's text, plus the agents it showed by title); none after the conversation is cleared, and no turn that failed or hit the limit. More turns or longer texts → `BAD_REQUEST`. `input.previousQuestion` (optional, up to 500) is the older form of the same (one question, no answer): read only when `history` is absent. `input.locale`: `EN` / `UZ` / `KO`, the site's current language; the answer's language is one the visitor asked for, else the question's, else the conversation's, and the site language only when none of those is clear.
 - Limits per day (UTC): a guest 15 per IP address, a member 100. Repeated questions (same text and language, within 10 minutes) come from a cache and do not count.
 - **ANSWERED:** show `answer`, then the picks as agent cards with `reason` under each. With `brief`, show a "Post a brief" button that opens the brief form filled with `brief.title` / `brief.content` (only for a member who can post briefs; a guest logs in first).
 - **SEARCH_ONLY:** the model was not used (no key, an outage, the site's daily cap). `answer` is empty: show your own localized line ("Here are the closest matches") above the picks; reasons are empty.
@@ -1032,7 +1032,7 @@ mutation ($audio: Upload!, $input: AssistantVoiceInput!) {
 }
 ```
 
-- `input`: `previousQuestion` and `locale` as in `askAssistant` (the locale is also the language hint: Uzbek and Korean sites; English lets the model detect).
+- `input`: `history` (or the older `previousQuestion`) and `locale` as in `askAssistant` (the locale is also the language hint: Uzbek and Korean sites; English lets the model detect).
 - **HEARD:** show `transcript` as the visitor's bubble, then `answer` exactly as an `askAssistant` answer (it can itself be `LIMIT_REACHED` or `SEARCH_ONLY`). Use `transcript` as the next `previousQuestion`.
 - **EMPTY:** "I didn't catch that, try again".
 - **LIMIT_REACHED:** `loginRequired: true` → log in for more voice questions; otherwise "Voice questions are used up for today, you can still type". Typing keeps working.

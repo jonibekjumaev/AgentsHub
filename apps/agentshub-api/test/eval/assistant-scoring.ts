@@ -62,7 +62,9 @@ const UZBEK_WORDS =
  */
 export const detectLanguage = (text: string): EvalLanguage => {
 	if (/[가-힣]/.test(text)) return 'ko';
-	if (/[oOgG][‘’'`ʻ]/.test(text) || UZBEK_WORDS.test(text)) return 'uz';
+	// the currency's name is spelled the Uzbek way in every language ("Uzbek soʻm"): not a sign of Uzbek on its own
+	const words = text.replace(/\bso[‘’'`ʻ]m\b/gi, '');
+	if (/[oOgG][‘’'`ʻ]/.test(words) || UZBEK_WORDS.test(words)) return 'uz';
 	return 'en';
 };
 

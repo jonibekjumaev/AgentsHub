@@ -2,6 +2,7 @@ import { assistantCacheSize, assistantCacheTtlMs } from '../../libs/config';
 import { AssistantLocale } from '../../libs/enums/assistant.enum';
 import { normalizeQuery } from '../embedding/embedding-text';
 import { ASSISTANT_PROMPT_VERSION } from './assistant-prompt';
+import { historyKey, type AssistantHistoryEntry } from './assistant-history';
 import type { AssistantViewerKind } from './assistant-knowledge';
 import type { AssistantReply } from './assistant-output';
 
@@ -19,15 +20,17 @@ export class AssistantCache {
 		private readonly maxSize = assistantCacheSize,
 	) {}
 
-	/** A follow-up is a different question: the previous one is part of the key; so is who asks (D-60). */
+	/**
+	 * A follow-up is a different question: the conversation before it is part of the key (D-71: every earlier turn,
+	 * questions and answers); so is who asks (D-60). A first question has no history, so the common examples still hit.
+	 */
 	public static key(
 		question: string,
 		locale: AssistantLocale,
-		previousQuestion?: string,
+		history: AssistantHistoryEntry[] = [],
 		viewer: AssistantViewerKind = 'guest',
 	): string {
-		const previous = previousQuestion?.trim() ? normalizeQuery(previousQuestion) : '';
-		return `${ASSISTANT_PROMPT_VERSION}|${locale}|${viewer}|${normalizeQuery(question)}|${previous}`;
+		return `${ASSISTANT_PROMPT_VERSION}|${locale}|${viewer}|${normalizeQuery(question)}|${historyKey(history)}`;
 	}
 
 	public get(key: string, now = Date.now()): AssistantReply | null {

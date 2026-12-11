@@ -121,7 +121,7 @@ export class AssistantVoiceService {
 
 		const transcript = cutQuestion(heard.text);
 		const answer = await this.assistant.ask(
-			{ question: transcript, previousQuestion: input.previousQuestion, locale },
+			{ question: transcript, previousQuestion: input.previousQuestion, history: input.history, locale },
 			viewer,
 		);
 		this.log({

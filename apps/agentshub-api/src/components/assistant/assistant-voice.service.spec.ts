@@ -95,7 +95,11 @@ describe('AssistantVoiceService (D-56)', () => {
 
 		const result = await service.askByVoice(
 			recording(),
-			{ previousQuestion: 'support bot', locale: AssistantLocale.UZ },
+			{
+				previousQuestion: 'support bot',
+				history: [{ question: 'support bot', answer: 'Which channel?' }],
+				locale: AssistantLocale.UZ,
+			},
 			guest,
 		);
 
@@ -109,7 +113,12 @@ describe('AssistantVoiceService (D-56)', () => {
 		});
 		expect(speech.requests).toEqual([{ audio: Buffer.from('voice'), mimeType: 'audio/webm', language: 'uz' }]);
 		expect(assistant.ask).toHaveBeenCalledWith(
-			{ question: 'telegram bot kerak', previousQuestion: 'support bot', locale: AssistantLocale.UZ },
+			{
+				question: 'telegram bot kerak',
+				previousQuestion: 'support bot',
+				history: [{ question: 'support bot', answer: 'Which channel?' }],
+				locale: AssistantLocale.UZ,
+			},
 			guest,
 		);
 		expect(counts).toEqual({ 'voice:guest:10.0.0.1': 1, 'voice:site': 1 });

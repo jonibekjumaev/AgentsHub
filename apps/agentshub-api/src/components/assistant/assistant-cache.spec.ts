@@ -24,11 +24,19 @@ describe('AssistantCache (D-54, R5)', () => {
 		expect(AssistantCache.key('bot', AssistantLocale.EN, undefined, 'buyer')).not.toBe(
 			AssistantCache.key('bot', AssistantLocale.EN, undefined, 'creator'),
 		);
-		// the same follow-up after another question is another question
-		expect(AssistantCache.key('a cheaper one?', AssistantLocale.EN, 'Instagram bot')).not.toBe(
-			AssistantCache.key('a cheaper one?', AssistantLocale.EN, 'Booking bot'),
+		// the same follow-up after another conversation is another question (D-71: the questions and the answers)
+		const turn = (question: string, answer = '') => [{ question, answer }];
+		expect(AssistantCache.key('a cheaper one?', AssistantLocale.EN, turn('Instagram bot'))).not.toBe(
+			AssistantCache.key('a cheaper one?', AssistantLocale.EN, turn('Booking bot')),
 		);
-		expect(AssistantCache.key('bot', AssistantLocale.EN, '  ')).toBe(AssistantCache.key('bot', AssistantLocale.EN));
+		expect(AssistantCache.key('a cheaper one?', AssistantLocale.EN, turn('Instagram bot', 'Which channel?'))).not.toBe(
+			AssistantCache.key('a cheaper one?', AssistantLocale.EN, turn('Instagram bot', 'Here are two agents.')),
+		);
+		// spacing and case don't make another conversation; no history is the plain question's key
+		expect(AssistantCache.key('bot', AssistantLocale.EN, turn(' Instagram  BOT '))).toBe(
+			AssistantCache.key('bot', AssistantLocale.EN, turn('instagram bot')),
+		);
+		expect(AssistantCache.key('bot', AssistantLocale.EN, [])).toBe(AssistantCache.key('bot', AssistantLocale.EN));
 	});
 
 	it('answers until the entry expires', () => {

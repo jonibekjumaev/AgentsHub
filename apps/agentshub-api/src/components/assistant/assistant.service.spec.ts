@@ -239,19 +239,35 @@ describe('AssistantService (D-54, R5)', () => {
 		expect(assistantViewerKind(guest)).toBe('guest');
 	});
 
-	it('searches a follow-up together with the previous question and keeps it out of the plain cache', async () => {
+	it("reads an old client's previous question as a one-turn history and keeps it out of the plain cache", async () => {
 		llm.completeJson.mockResolvedValue({ json: modelAnswer(), inputTokens: 1, outputTokens: 1 });
 		productModel.resolve('aggregate', []).resolve('aggregate', []);
 
 		await service.ask({ question: 'a cheaper one?', previousQuestion: ' Instagram bot ' }, guest);
 		expect(retriever.retrieve).toHaveBeenCalledWith('Instagram bot\na cheaper one?');
 		const [request] = llm.completeJson.mock.calls[0] as [{ user: string }];
-		expect(request.user).toContain('<previous_question>');
+		expect(request.user).toContain('<history>\n{"visitor":"Instagram bot","assistant":""}\n</history>');
 
 		// the same words without the previous question are a new question: no cache hit
 		await service.ask({ question: 'a cheaper one?' }, guest);
 		expect(llm.completeJson).toHaveBeenCalledTimes(2);
 		expect(retriever.retrieve).toHaveBeenLastCalledWith('a cheaper one?');
+	});
+
+	it('D-71: the history wins over the previous question; the search takes the last two questions, never the answers', async () => {
+		llm.completeJson.mockResolvedValue({ json: modelAnswer(), inputTokens: 1, outputTokens: 1 });
+		productModel.resolve('aggregate', []);
+		const history = [
+			{ question: 'old topic', answer: 'old answer' },
+			{ question: 'I need a bot', answer: 'For which channel?' },
+			{ question: ' instagramda sotishi kerak ', answer: 'Hech narsa topilmadi.' },
+		];
+
+		await service.ask({ question: 'aytdimku', previousQuestion: 'ignored', history }, guest);
+		expect(retriever.retrieve).toHaveBeenCalledWith('I need a bot\ninstagramda sotishi kerak\naytdimku');
+		const [request] = llm.completeJson.mock.calls[0] as [{ user: string }];
+		expect(request.user).toContain('{"visitor":"old topic","assistant":"old answer"}');
+		expect(request.user).not.toContain('ignored');
 	});
 
 	it('passes an unexpected error on', async () => {

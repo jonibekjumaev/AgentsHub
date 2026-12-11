@@ -23,6 +23,7 @@ import { MemberType } from '../../libs/enums/member.enum';
 import { ProductStatus } from '../../libs/enums/product.enum';
 import type { ObjectId } from '../../libs/types/common';
 import { AssistantCache } from './assistant-cache';
+import { assistantSearchText, conversationOf } from './assistant-history';
 import type { AssistantViewerKind } from './assistant-knowledge';
 import { AssistantOutputError, AssistantReply, checkAssistantAnswer } from './assistant-output';
 import { ASSISTANT_PROMPT_VERSION, assistantAnswerSchema, buildAssistantPrompt } from './assistant-prompt';
@@ -87,7 +88,7 @@ export class AssistantService {
 		const question = input.question.trim();
 		if (!question) throw new BadRequestException(Message.BAD_REQUEST);
 		const locale = input.locale ?? AssistantLocale.EN;
-		const previousQuestion = input.previousQuestion?.trim() || undefined;
+		const history = conversationOf(input);
 		const started = Date.now();
 
 		const visitorKey = assistantVisitorKey(viewer);
@@ -95,7 +96,7 @@ export class AssistantService {
 
 		const viewerKind = assistantViewerKind(viewer);
 		// D-60: the answer depends on who asks ("can I post a brief?"), so the viewer is part of the key
-		const cacheKey = AssistantCache.key(question, locale, previousQuestion, viewerKind);
+		const cacheKey = AssistantCache.key(question, locale, history, viewerKind);
 		const cached = this.cache.get(cacheKey);
 		if (cached) {
 			const used = await this.usage.used(visitorKey);
@@ -120,8 +121,8 @@ export class AssistantService {
 		}
 		const remainingToday = Math.max(0, limit - quota.used);
 
-		// review issue 3: a follow-up ("a cheaper one?") finds nothing alone; searched with the previous question it does
-		const candidates = await this.retriever.retrieve(previousQuestion ? `${previousQuestion}\n${question}` : question);
+		// review issue 3, D-71: a follow-up ("a cheaper one?", "I said it above") finds nothing alone; with the last questions it does
+		const candidates = await this.retriever.retrieve(assistantSearchText(question, history));
 		const fallback = (skipped: string, httpStatus?: number) => {
 			this.log({
 				status: AssistantStatus.SEARCH_ONLY,
@@ -138,7 +139,7 @@ export class AssistantService {
 		const site = await this.usage.consume(SITE_KEY, assistantDailyCallCap);
 		if (!site.allowed) return fallback('site_cap');
 
-		const prompt = buildAssistantPrompt(question, candidates, locale, previousQuestion, viewerKind);
+		const prompt = buildAssistantPrompt(question, candidates, locale, history, viewerKind);
 		try {
 			const result = await this.llm.completeJson({
 				system: prompt.system,
