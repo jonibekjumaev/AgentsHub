@@ -1,6 +1,7 @@
 import { VerificationChannel, VerificationPurpose } from '../../libs/enums/verification.enum';
 import { ConsoleOtpSender, UnavailableOtpSender } from './otp-sender';
 import { createOtpSenders } from './otp-sender.factory';
+import { ResendEmailSender } from './resend-email-sender';
 import { TelegramGatewaySender } from './telegram-gateway-sender';
 
 describe('createOtpSenders (D-68)', () => {
@@ -30,5 +31,17 @@ describe('createOtpSenders (D-68)', () => {
 		expect(
 			createOtpSenders({ NODE_ENV: 'production', TELEGRAM_GATEWAY_TOKEN: '' })[VerificationChannel.TELEGRAM],
 		).toBeInstanceOf(UnavailableOtpSender);
+	});
+
+	it('uses Resend when RESEND_API_KEY is set, in any environment; an empty key falls back', () => {
+		expect(
+			createOtpSenders({ NODE_ENV: 'production', RESEND_API_KEY: ' re_key ' })[VerificationChannel.EMAIL],
+		).toBeInstanceOf(ResendEmailSender);
+		expect(
+			createOtpSenders({ NODE_ENV: 'development', RESEND_API_KEY: 're_key' })[VerificationChannel.EMAIL],
+		).toBeInstanceOf(ResendEmailSender);
+		expect(createOtpSenders({ NODE_ENV: 'production', RESEND_API_KEY: '' })[VerificationChannel.EMAIL]).toBeInstanceOf(
+			UnavailableOtpSender,
+		);
 	});
 });

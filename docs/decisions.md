@@ -1520,7 +1520,7 @@
 
 ## D-68 — Verified signup and password reset by Telegram or email
 
-**Status:** Accepted. Built in steps; steps 1 (codes, limits, tokens), 2 (signup), 3 (sessions), 4 (password reset), 5 (changing the channel) and 6 (frontend) are done.
+**Status:** Accepted. Built in steps; steps 1 (codes, limits, tokens), 2 (signup), 3 (sessions), 4 (password reset), 5 (changing the channel), 6 (frontend) and 7's two senders are done.
 
 - **Context:** `memberPhone` is required and unique (D-25) but never checked, so anyone could take someone else's number, and a member who forgets the password has no way back in.
 - **Options considered:** SMS (works without Telegram, but dearer, and Uzbek operators need registered senders); Telegram Gateway (codes in the Telegram app, about $0.01 per delivered code, refunded if undelivered within its `ttl`); email (Resend, free up to 3,000 a month and 100 a day).
@@ -1574,7 +1574,12 @@
   - `TelegramGatewaySender`: `checkSendAbility`, then `sendVerificationMessage` with the same `request_id` (charged once), our own code and `ttl` = the code's lifetime (undelivered codes are refunded). A number that can't get messages → `OtpUndeliverableError` ("choose email"); account errors (token, balance, flood, anything unknown) are provider errors, never "not on Telegram". Every Gateway error string is logged; the token never.
   - `createOtpSenders` (now `otp-sender.factory.ts`) uses it whenever `TELEGRAM_GATEWAY_TOKEN` is set, in every environment; tested with the owner's own number (free).
   - The balance is funded later, through Fragment in TON/GRAM; until then the production site offers email.
-- **Next steps:** 7 (rest) Resend sender once `mail.aihubs.uz` is verified, and a notice to the old channel; 8 docs.
+- **Step 7, part 2 (done): Resend email sender**
+  - `ResendEmailSender`: one `POST https://api.resend.com/emails` with `fetch`, no SDK dependency. From `EMAIL_FROM` (default `AiHubs <no-reply@mail.aihubs.uz>`; `mail.aihubs.uz` is verified in Resend, region eu-west-1). A tag `purpose` per email, for Resend's logs.
+  - The email: a subject per purpose, Uzbek first, then English; the code, its lifetime and "never share it". Plain text and simple inline HTML, no links (a code email with a link looks like phishing).
+  - Resend accepts any well-formed address and reports bounces later, so an email is never `OtpUndeliverableError`: every refusal (key, unverified domain, quota: 100 a day and 3,000 a month on the free plan) is a provider error → `VERIFICATION_UNAVAILABLE`. Resend's error `name` and the masked address are logged; the key and the code never.
+  - `createOtpSenders` uses it whenever `RESEND_API_KEY` is set, in every environment, like the Telegram sender. Production now has email signup and reset.
+- **Next steps:** 7 (rest) a notice to the old channel when the phone number or email changes; 8 docs.
 
 ## D-69 — Production on one VPS with Docker Compose and Atlas
 
