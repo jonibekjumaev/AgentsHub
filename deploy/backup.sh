@@ -38,11 +38,13 @@ chmod 700 "$BACKUP_DIR" # nginx (www-data) and other users must not list or read
 # 1. database. Written under a .partial name first, so an interrupted dump never looks like a finished backup.
 db_file="aihubs-db-$stamp.archive.gz"
 log "database → $db_file"
-docker run --rm \
+# --entrypoint: the image's entrypoint runs every mongo* command as its own `mongodb` user, which can read neither
+# the root-only config file nor write to the root-only backup directory. Called directly, mongodump runs as root.
+docker run --rm --entrypoint mongodump \
 	-v "$workdir/mongodump.yml:/config/mongodump.yml:ro" \
 	-v "$BACKUP_DIR:/backup" \
 	"$MONGO_IMAGE" \
-	mongodump --config=/config/mongodump.yml --gzip --archive="/backup/$db_file.partial" --quiet
+	--config=/config/mongodump.yml --gzip --archive="/backup/$db_file.partial" --quiet
 mv "$BACKUP_DIR/$db_file.partial" "$BACKUP_DIR/$db_file"
 
 # 2. uploads
