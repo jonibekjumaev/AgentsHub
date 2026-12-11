@@ -1,0 +1,10 @@
+# Daily AiHubs backup (docs/DEPLOY.md §6). Installed to /etc/systemd/system/; started by aihubs-backup.timer.
+[Unit]
+Description=AiHubs backup: Atlas database and uploads
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+# bash runs the file, so it needs no executable bit in git
+ExecStart=/bin/bash /opt/aihubs/AgentsHub/deploy/backup.sh

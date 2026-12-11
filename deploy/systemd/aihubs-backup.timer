@@ -1,0 +1,11 @@
+# Runs aihubs-backup.service every night at 03:00 Tashkent time, when the site is quietest.
+[Unit]
+Description=Daily AiHubs backup
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 Asia/Tashkent
+# a run missed while the server was off happens right after it starts again
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -34,6 +34,8 @@ api, batch ── TLS ──> MongoDB Atlas (production cluster, Frankfurt)
 | `deploy/docker-compose.prod.yml` | `api`, `batch`, `client`, `tools` (profile) |
 | `deploy/compose.env.example` | → `deploy/.env`: URLs and paths for compose (not secret) |
 | `deploy/api.env.example` | → `deploy/api.env`: the API's secrets (`chmod 600`, never committed) |
+| `deploy/backup.sh`, `deploy/restore-check.sh` | nightly backup and the restore check (§6) |
+| `deploy/systemd/aihubs-backup.{service,timer}` | → `/etc/systemd/system/`: runs the backup every night |
 | `deploy/nginx/aihubs.conf` | → `/etc/nginx/sites-available/aihubs.conf` (full file with HTTPS; keep the two the same) |
 
 ## Server layout
@@ -146,17 +148,43 @@ Logs rotate at 10 MB × 5 files per container (`x-logging`).
 
 ## 6. Backups
 
-The M0 cluster has no automatic backups. Until the scheduled job exists (plan step G), back up by hand:
+The M0 cluster has no automatic backups, so the server makes them. `deploy/backup.sh` runs every night at 03:00
+Tashkent time (`aihubs-backup.timer`) and writes two files to `/opt/aihubs/backups/` (root only, `chmod 700`):
+
+- `aihubs-db-<UTC time>.archive.gz`: `mongodump` of `MONGODB_PROD`, using the official `mongo:8.0` image, so
+  nothing is installed on the host. The connection string reaches mongodump in a config file, never on a command
+  line (`ps` shows command lines to every user).
+- `aihubs-uploads-<UTC time>.tar.gz`: the uploaded images.
+
+Files older than 14 days are removed. These backups protect against a broken or deleted database, not against
+losing the server: copying them off the server is a later step.
+
+Install (once; again after a change to the unit files):
 
 ```bash
-# database: the official mongo image's mongodump, so nothing is installed on the host
-sudo docker run --rm -v /opt/aihubs/backups:/backup --env-file /opt/aihubs/AgentsHub/deploy/api.env mongo:8.0 \
-  sh -c 'mongodump --uri="$MONGODB_PROD" --gzip --archive=/backup/aihubs-$(date +%F).archive.gz'
-# uploads
-tar -czf /opt/aihubs/backups/uploads-$(date +%F).tar.gz -C /opt/aihubs/data uploads
+sudo cp /opt/aihubs/AgentsHub/deploy/systemd/aihubs-backup.service /opt/aihubs/AgentsHub/deploy/systemd/aihubs-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now aihubs-backup.timer
 ```
 
-A backup counts only after a restore into a scratch database has worked.
+Use:
+
+```bash
+sudo systemctl start aihubs-backup.service       # a backup now
+sudo journalctl -u aihubs-backup.service -n 20   # what the last runs printed
+systemctl list-timers aihubs-backup.timer        # when the next one runs
+sudo ls -lh /opt/aihubs/backups
+```
+
+**A backup counts only after a restore has worked.** `deploy/restore-check.sh` restores the newest (or a given)
+archive into a throwaway MongoDB container, never into Atlas, and prints each collection's document count:
+
+```bash
+sudo bash /opt/aihubs/AgentsHub/deploy/restore-check.sh
+```
+
+Restoring for real (after data loss) uses `mongorestore --uri=... --gzip --archive=<file>` against the cluster,
+then `create-search-indexes` again: Atlas Vector Search indexes are not part of a dump.
 
 ## 7. Moving to another server
 
