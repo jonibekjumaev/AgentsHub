@@ -34,7 +34,7 @@ api, batch ── TLS ──> MongoDB Atlas (production cluster, Frankfurt)
 | `deploy/docker-compose.prod.yml` | `api`, `batch`, `client`, `tools` (profile) |
 | `deploy/compose.env.example` | → `deploy/.env`: URLs and paths for compose (not secret) |
 | `deploy/api.env.example` | → `deploy/api.env`: the API's secrets (`chmod 600`, never committed) |
-| `deploy/nginx/aihubs.conf` | → `/etc/nginx/sites-available/aihubs.conf` |
+| `deploy/nginx/aihubs.conf` | → `/etc/nginx/sites-available/aihubs.conf` (full file with HTTPS; keep the two the same) |
 
 ## Server layout
 
@@ -94,20 +94,33 @@ directory needs no extra permissions.
 
 ## 3. Domain and HTTPS
 
-1. DNS at the registrar: `A` records for `@`, `www` and `api` → the VPS's IP.
-2. nginx:
+`deploy/nginx/aihubs.conf` is the full production file, HTTPS included, and the copy in
+`/etc/nginx/sites-available/` must stay the same as the one in git. It needs the certificate to exist, so the
+certificate comes first.
+
+1. DNS at the registrar: `@`, `www` and `api` → the VPS's IP (`A` records; a `CNAME` to `aihubs.uz` works too).
+   Check from the server: `resolvectl query api.aihubs.uz`.
+2. Certificate, while nginx still has only its default site. `certonly` gets the certificate and creates
+   `options-ssl-nginx.conf` and `ssl-dhparams.pem` under `/etc/letsencrypt`, but never edits a config file. The
+   deploy hook is saved with the certificate, so every renewal reloads nginx:
+   ```bash
+   sudo apt install -y certbot python3-certbot-nginx
+   sudo certbot certonly --nginx -d aihubs.uz -d www.aihubs.uz -d api.aihubs.uz \
+     --deploy-hook "systemctl reload nginx"
+   ```
+3. nginx:
    ```bash
    sudo cp /opt/aihubs/AgentsHub/deploy/nginx/aihubs.conf /etc/nginx/sites-available/aihubs.conf
    sudo ln -s /etc/nginx/sites-available/aihubs.conf /etc/nginx/sites-enabled/
    sudo rm -f /etc/nginx/sites-enabled/default
    sudo nginx -t && sudo systemctl reload nginx
-   ```
-3. Certificates (certbot adds the HTTPS parts and the HTTP → HTTPS redirects to the file itself):
-   ```bash
-   sudo apt install -y certbot python3-certbot-nginx
-   sudo certbot --nginx -d aihubs.uz -d www.aihubs.uz -d api.aihubs.uz
    sudo certbot renew --dry-run
    ```
+
+**Changing nginx later:** edit `deploy/nginx/aihubs.conf` in git, pull it on the server, then the `cp`,
+`nginx -t` and `reload` lines above. `certbot renew` only replaces the certificate files, so copying the file over
+again never loses HTTPS. Do not run `certbot --nginx` (without `certonly`) on this file: it would add its own
+copies of the HTTPS lines.
 
 ## 4. Updating
 
@@ -148,7 +161,9 @@ A backup counts only after a restore into a scratch database has worked.
 ## 7. Moving to another server
 
 1. New server: section 0, then the directories and clones of section 2.
-2. Copy `deploy/.env`, `deploy/api.env` and `data/uploads/` from the old server (`rsync -a` over SSH).
+2. Copy `deploy/.env`, `deploy/api.env` and `data/uploads/` from the old server (`rsync -a` over SSH), and
+   `/etc/letsencrypt/` with `sudo` (`rsync -a` keeps its links): the certificate and its renewal settings move
+   with it, so section 3 starts at step 3 and the site has HTTPS before the DNS changes.
 3. Atlas: add the new server's IP under Network Access.
-4. `up -d --build`, check the site by the new IP, then point the DNS `A` records to it and run certbot there.
+4. `up -d --build`, install nginx (section 3, step 3), check the site, then point the DNS records to the new IP.
 5. The database stays on Atlas: nothing to dump or restore.
