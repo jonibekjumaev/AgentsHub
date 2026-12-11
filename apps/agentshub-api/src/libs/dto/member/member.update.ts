@@ -14,7 +14,7 @@ import {
 import { MemberStatus } from '../../enums/member.enum';
 import { Message } from '../../enums/common.enum';
 import type { ObjectId } from '../../types/common';
-import { memberDescMaxLength, telegramUsernameRegex } from '../../config';
+import { memberDescMaxLength, memberNickMaxLength, memberNickMinLength, telegramUsernameRegex } from '../../config';
 
 /**
  * The phone number and email are not here (D-68): they are verified identities now, changed only through a code sent
@@ -24,7 +24,7 @@ import { memberDescMaxLength, telegramUsernameRegex } from '../../config';
 export class MemberUpdate {
 	@ValidateIf((o: MemberUpdate) => o.memberNick !== undefined) // reject null: the field is required
 	@IsString()
-	@Length(3, 12)
+	@Length(memberNickMinLength, memberNickMaxLength)
 	@Field(() => String, { nullable: true })
 	memberNick?: string;
 
@@ -72,7 +72,7 @@ export class MemberUpdateByAdmin {
 
 	@ValidateIf((o: MemberUpdateByAdmin) => o.memberNick !== undefined) // reject null: the field is required
 	@IsString()
-	@Length(3, 12)
+	@Length(memberNickMinLength, memberNickMaxLength)
 	@Field(() => String, { nullable: true })
 	memberNick?: string;
 

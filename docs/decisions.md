@@ -1602,3 +1602,13 @@
   - Atlas M0 has no backups: a daily `mongodump` job (with the official `mongo` image) and an uploads archive are the next step, verified by a test restore.
   - The client's server-side requests (ISR home page, image optimization) go to the public API address; an internal address is a possible later optimization.
 
+## D-70 — Nicks of 3 to 20 characters
+
+**Status:** Accepted.
+
+- **Context:** `memberNick` was limited to 3–12 characters. The limit came with the Nestar course code (validation added in Step 1, never a decision of its own), and the ER doc gives no length. 12 is too short for a name plus surname: `jonibek_jumaev` (14) was refused at signup.
+- **Options considered:** keep 12; 3–20; 3–30 like Instagram. The nick is typed at every login and shows on cards, comments, chat and the header, so a long one costs space everywhere.
+- **Decision:** 3–20 characters (`memberNickMinLength`, `memberNickMaxLength` in `libs/config.ts`), the same on every input that takes a nick: signup, login, password reset, `updateMember`, `updateMemberByAdmin`. The client's `NICK_MAX` and its message follow.
+  - Existing nicks are all 3–12, so every member keeps logging in; no data changes.
+  - Characters are not restricted (unchanged).
+

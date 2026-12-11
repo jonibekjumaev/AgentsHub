@@ -27,6 +27,8 @@ import {
 	aviableMemberSorts,
 	listPageMax,
 	passwordMaxBytes,
+	memberNickMaxLength,
+	memberNickMinLength,
 	passwordMinLength,
 	searchTextMaxLength,
 	verificationCodeLength,
@@ -35,7 +37,7 @@ import {
 @InputType()
 export class MemberInput {
 	@IsNotEmpty()
-	@Length(3, 12)
+	@Length(memberNickMinLength, memberNickMaxLength)
 	@Field(() => String)
 	memberNick!: string;
 
@@ -62,7 +64,7 @@ export class MemberInput {
 @InputType()
 export class LoginInput {
 	@IsNotEmpty()
-	@Length(3, 12)
+	@Length(memberNickMinLength, memberNickMaxLength)
 	@Field(() => String)
 	memberNick!: string;
 
@@ -92,7 +94,7 @@ export class ChangePasswordInput {
 @InputType()
 export class PasswordResetRequest {
 	@IsNotEmpty()
-	@Length(3, 12)
+	@Length(memberNickMinLength, memberNickMaxLength)
 	@Field(() => String)
 	memberNick!: string;
 }

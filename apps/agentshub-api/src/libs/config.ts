@@ -336,6 +336,9 @@ export const memberDescMaxLength = 500;
 /**  PASSWORD CONFIGURATION (D-26)  **/
 
 // new passwords only (signup, changePassword.newPassword); login checks only non-empty
+// D-70: the nick is the login name and shows on cards, comments and chat
+export const memberNickMinLength = 3; // characters
+export const memberNickMaxLength = 20; // characters
 export const passwordMinLength = 8; // characters
 export const passwordMaxBytes = 72; // UTF-8 bytes: bcrypt ignores everything after the first 72 bytes
 

@@ -9,6 +9,7 @@ import {
 	LoginInput,
 	MemberInput,
 	MembersInquiry,
+	PasswordResetRequest,
 } from './member.input';
 import { MemberUpdate, MemberUpdateByAdmin } from './member.update';
 
@@ -83,10 +84,25 @@ describe('MemberInput, signup', () => {
 		expect(await invalidFields(MemberInput, { ...signup, verificationToken: '' })).toEqual(['verificationToken']);
 	});
 
-	it('memberNick must be 3–12 characters', async () => {
+	it('memberNick must be 3–20 characters (D-70)', async () => {
 		expect(await invalidFields(MemberInput, { ...signup, memberNick: 'ab' })).toEqual(['memberNick']);
-		expect(await invalidFields(MemberInput, { ...signup, memberNick: 'a'.repeat(13) })).toEqual(['memberNick']);
-		expect(await invalidFields(MemberInput, { ...signup, memberNick: 'a'.repeat(12) })).toEqual([]);
+		expect(await invalidFields(MemberInput, { ...signup, memberNick: 'abc' })).toEqual([]);
+		expect(await invalidFields(MemberInput, { ...signup, memberNick: 'a'.repeat(20) })).toEqual([]);
+		expect(await invalidFields(MemberInput, { ...signup, memberNick: 'a'.repeat(21) })).toEqual(['memberNick']);
+	});
+
+	it('login, reset and both updates take the same 3–20 nick, so a 20-character member can log in (D-70)', async () => {
+		const nick = 'jonibek_jumaev_aihub'; // 20
+		expect(await invalidFields(LoginInput, { memberNick: nick, memberPassword: 'x' })).toEqual([]);
+		expect(await invalidFields(PasswordResetRequest, { memberNick: nick })).toEqual([]);
+		expect(await invalidFields(MemberUpdate, { memberNick: nick })).toEqual([]);
+		expect(await invalidFields(MemberUpdateByAdmin, { _id: '507f1f77bcf86cd799439011', memberNick: nick })).toEqual([]);
+		expect(await invalidFields(LoginInput, { memberNick: `${nick}x`, memberPassword: 'x' })).toEqual(['memberNick']);
+		expect(await invalidFields(PasswordResetRequest, { memberNick: `${nick}x` })).toEqual(['memberNick']);
+		expect(await invalidFields(MemberUpdate, { memberNick: `${nick}x` })).toEqual(['memberNick']);
+		expect(
+			await invalidFields(MemberUpdateByAdmin, { _id: '507f1f77bcf86cd799439011', memberNick: `${nick}x` }),
+		).toEqual(['memberNick']);
 	});
 });
 
