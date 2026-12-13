@@ -109,5 +109,12 @@
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
+  },
+  "allowScripts": {
+    "sharp@0.34.5": true,
+    "fsevents@2.3.3": true,
+    "mongodb-memory-server@11.3.0": true,
+    "@apollo/protobufjs@1.2.8": true,
+    "@nestjs/core": false
   }
 }
