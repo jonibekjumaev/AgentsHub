@@ -1200,6 +1200,10 @@ Calling remove on an active / open / closed / paused or missing item → `NOT_FO
 
 ---
 
+### Client crash reports (D-72)
+
+- `POST {API}/client-errors`, JSON `{ source: 'boundary' | 'window' | 'rejection', name, message, stack, path, translated, reloaded, buildId }`. Public, no token; always `204`. The API keeps known fields only, cuts each to a limit, logs it under `CLIENT_ERROR` and bounds the volume per address and per hour.
+
 ## Appendix: error messages
 
 The `message` strings the UI may need to match. Codes are those the API returns for each.

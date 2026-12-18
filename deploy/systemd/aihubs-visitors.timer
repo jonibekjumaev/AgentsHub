@@ -1,0 +1,11 @@
+# Runs aihubs-visitors.service every morning at 08:05 Tashkent time, next to the AI assistant file (08:00).
+[Unit]
+Description=Daily AiHubs visitors report
+
+[Timer]
+OnCalendar=*-*-* 08:05:00 Asia/Tashkent
+# a run missed while the server was off happens right after it starts again
+Persistent=true
+
+[Install]
+WantedBy=timers.target

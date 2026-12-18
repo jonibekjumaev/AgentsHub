@@ -62,7 +62,7 @@ export const ASSISTANT_KNOWLEDGE: readonly KnowledgeEntry[] = [
 		id: 'accounts.settings',
 		audience: 'everyone',
 		text: 'A member edits their profile and Telegram username in Settings. Under "Phone and email" there, they confirm a new phone number (code in Telegram) or email (code by email), or add the other one, with their current password; password reset codes then go to the one confirmed last.',
-		source: 'account settings page, D-68'
+		source: 'account settings page, D-68',
 	},
 	{
 		id: 'contacts.visibility',

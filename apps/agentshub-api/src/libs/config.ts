@@ -137,6 +137,44 @@ export const loginFailureWindowMs = 15 * 60 * 1000;
 // the throttle forgets the oldest keys beyond this many (memory bound under a spray of nicks)
 export const loginThrottleMaxKeys = 10_000;
 
+/**  CLIENT ERROR REPORTS (D-72)  **/
+
+// reports kept per client address within the window, and for the whole site per hour: a crash loop or a spammer
+// can't flood the logs
+export const clientErrorLimit = 20;
+export const clientErrorWindowMs = 10 * 60 * 1000;
+export const clientErrorSiteLimitPerHour = 2000;
+export const clientErrorMaxKeys = 10_000;
+export const clientErrorMessageMax = 500;
+export const clientErrorStackMax = 3000;
+export const clientErrorFieldMax = 300;
+// D-72: the reports also go to this file, one JSON line each (in production a host folder mounted at /app/logs, so
+// they outlive a deploy); unset = the API log only. The file is rotated at the size: .1, .2, .3 are kept.
+export const clientErrorLogFile = (value = process.env.CLIENT_ERROR_LOG_FILE): string => (value ?? '').trim();
+export const clientErrorLogMaxBytes = 5 * 1024 * 1024;
+export const clientErrorLogKeep = 3;
+
+/**  TELEGRAM ALERTS (D-73)  **/
+
+// the owner's bot (Bot API, free; not the paid Gateway of D-68) and chat; either unset = no messages (development)
+export const alertTelegram = (
+	token = process.env.ALERT_TELEGRAM_BOT_TOKEN,
+	chatId = process.env.ALERT_TELEGRAM_CHAT_ID,
+): { token: string; chatId: string } | null => {
+	const t = (token ?? '').trim();
+	const c = (chatId ?? '').trim();
+	return t && c ? { token: t, chatId: c } : null;
+};
+// the same client error (name, message, page) is sent once per window; repeats are counted into the next message
+export const alertRepeatWindowMs = 60 * 60 * 1000;
+// client error messages per hour at most, so a crash loop can't flood the chat
+export const alertMaxPerHour = 30;
+// assistant questions and answers are kept this long for the owner's daily file, then the TTL index drops them
+export const assistantLogTtlDays = 30;
+
+/** The calendar day in Tashkent (UTC+5, no daylight saving) of a moment, as YYYY-MM-DD. */
+export const tashkentDay = (at: Date): string => new Date(at.getTime() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
 /**  VERIFICATION CODES (D-68)  **/
 
 export const verificationCodeLength = 6;

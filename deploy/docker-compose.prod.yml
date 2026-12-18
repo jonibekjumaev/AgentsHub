@@ -24,10 +24,13 @@ services:
     environment:
       NODE_ENV: production
       PORT_API: '3005'
+      # D-72: crash reports from visitors' browsers, one JSON line each, kept on the host across deploys
+      CLIENT_ERROR_LOG_FILE: /app/logs/client-errors.log
     ports:
       - '127.0.0.1:3005:3005'
     volumes:
       - ${UPLOADS_DIR:?set UPLOADS_DIR in deploy/.env}:/app/uploads
+      - ${LOGS_DIR:?set LOGS_DIR in deploy/.env}:/app/logs
     healthcheck:
       test:
         - CMD

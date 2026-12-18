@@ -14,6 +14,7 @@ import { ChatModule } from './chat/chat.module';
 import { NotificationModule } from './notification/notification.module';
 import { AssistantModule } from './assistant/assistant.module';
 import { VerificationModule } from './verification/verification.module';
+import { ClientErrorModule } from './client-error/client-error.module';
 
 @Module({
 	imports: [
@@ -32,6 +33,7 @@ import { VerificationModule } from './verification/verification.module';
 		NotificationModule,
 		AssistantModule,
 		VerificationModule,
+		ClientErrorModule,
 	],
 })
 export class ComponentsModule {}

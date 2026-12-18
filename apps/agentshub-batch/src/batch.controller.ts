@@ -3,7 +3,9 @@ import { BatchService } from './batch.service';
 import { Cron, Timeout } from '@nestjs/schedule';
 import { EmbeddingSyncService } from '../../agentshub-api/src/components/embedding/embedding-sync.service';
 import { ExchangeRateJob } from './exchange-rate.job';
+import { AssistantDigestJob } from './assistant-digest.job';
 import {
+	BATCH_ASSISTANT_DIGEST,
 	BATCH_EMBEDDINGS,
 	BATCH_EXCHANGE_RATE,
 	BATCH_EXPIRE_OFFERS,
@@ -23,6 +25,7 @@ export class BatchController {
 		private readonly batchService: BatchService,
 		private readonly embeddingSync: EmbeddingSyncService,
 		private readonly exchangeRate: ExchangeRateJob,
+		private readonly assistantDigest: AssistantDigestJob,
 	) {}
 
 	/** D-65: also the rate right after start, so a new server does not wait for the first morning run. */
@@ -44,6 +47,20 @@ export class BatchController {
 			this.logger.debug(JSON.stringify(report), BATCH_EXCHANGE_RATE);
 		} catch (err) {
 			this.logger.error(err, BATCH_EXCHANGE_RATE);
+		}
+	}
+
+	/**
+	 * D-73: yesterday's AI assistant questions and answers, as a file to the owner's Telegram, at 08:00 Tashkent
+	 * (03:00 UTC), when the day is over and the owner is up.
+	 */
+	@Cron('00 00 03 * * *', { name: BATCH_ASSISTANT_DIGEST })
+	public async batchAssistantDigest() {
+		try {
+			const report = await this.assistantDigest.run();
+			this.logger.debug(JSON.stringify(report), BATCH_ASSISTANT_DIGEST);
+		} catch (err) {
+			this.logger.error(err, BATCH_ASSISTANT_DIGEST);
 		}
 	}
 

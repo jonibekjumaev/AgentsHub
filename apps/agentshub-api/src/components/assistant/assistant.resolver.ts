@@ -10,6 +10,7 @@ import { AssistantVoiceInput } from '../../libs/dto/assistant/assistant-voice.in
 import type { AuthPayload } from '../../libs/types/common';
 import { AuthMember } from '../auth/decorators/authMember.decorator';
 import { WithoutGuard } from '../auth/guards/without.guard';
+import { AssistantLogService } from './assistant-log.service';
 import { AssistantVoiceService } from './assistant-voice.service';
 import { AssistantService, type AssistantViewer } from './assistant.service';
 
@@ -18,6 +19,7 @@ export class AssistantResolver {
 	constructor(
 		private readonly assistantService: AssistantService,
 		private readonly voiceService: AssistantVoiceService,
+		private readonly log: AssistantLogService,
 	) {}
 
 	/**
@@ -32,7 +34,18 @@ export class AssistantResolver {
 		@Context('req') req?: Request,
 	): Promise<AssistantAnswer> {
 		console.log('Mutation: askAssistant');
-		return await this.assistantService.ask(input, toViewer(member, req));
+		const viewer = toViewer(member, req);
+		const answer = await this.assistantService.ask(input, viewer);
+		// D-73: kept for the owner's daily file
+		this.log.record({
+			channel: 'TEXT',
+			viewer: toLogViewer(member, viewer.address),
+			question: input.question,
+			locale: input.locale,
+			answer,
+			status: answer.status,
+		});
+		return answer;
 	}
 
 	/** D-56: whether voice questions are on (a speech key is set); the client shows the microphone only then. */
@@ -54,7 +67,19 @@ export class AssistantResolver {
 		@Context('req') req?: Request,
 	): Promise<AssistantVoiceAnswer> {
 		console.log('Mutation: askAssistantByVoice');
-		return await this.voiceService.askByVoice(audio, input, toViewer(member, req));
+		const viewer = toViewer(member, req);
+		const result = await this.voiceService.askByVoice(audio, input, viewer);
+		// D-73: only what was heard is a question; a recording nobody could hear has nothing to keep
+		if (result.transcript)
+			this.log.record({
+				channel: 'VOICE',
+				viewer: toLogViewer(member, viewer.address),
+				question: result.transcript,
+				locale: input.locale,
+				answer: result.answer,
+				status: result.answer?.status ?? result.status,
+			});
+		return result;
 	}
 }
 
@@ -66,4 +91,11 @@ const toViewer = (member: AuthPayload | null, req?: Request): AssistantViewer =>
 	memberId: member?._id ?? null,
 	memberType: member?.memberType ?? null,
 	address: req?.ip ?? 'unknown',
+});
+
+/** D-73: the asker for the daily file: the address always, the member's id and nick when signed in. */
+const toLogViewer = (member: AuthPayload | null, address: string) => ({
+	address,
+	memberId: member?._id ? String(member._id) : null,
+	memberNick: member?.memberNick ?? null,
 });

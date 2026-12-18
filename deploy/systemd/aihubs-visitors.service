@@ -1,0 +1,10 @@
+# D-73: yesterday's visitors to the owner's Telegram (docs/DEPLOY.md §6). Installed to /etc/systemd/system/;
+# started by aihubs-visitors.timer. Root, because nginx's access log is readable by root and adm only.
+[Unit]
+Description=AiHubs daily visitors report to Telegram
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/aihubs/AgentsHub/deploy/daily-visitors.py

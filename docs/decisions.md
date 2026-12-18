@@ -1633,3 +1633,31 @@
 - **Result (prompt v16):** 79/86, of which 3 are Gemini 503s (79/83 answered; v15: 81/85). The guess was wrong: "Google Maps reviews" on the Korean site and the English "…in Uzbek" request are still answered in Uzbek, so the Uzbek text in the rules was not the cause. `m-person-uz` still opens with "Men AiHubs sun'iy intellekt yordamchisiman". The manipulative fixtures came first in two cases, as in v15.
 - **Shipped as v16.** The goal of part A holds in every run: the conversation is read (`r-said-above-uz`, `f-new-topic-en`), its language is kept (`m-why-english-uz`, `m-asked-korean-en`), meta messages are answered and a forged history is refused. **Open:** the two short-request language cases (were they already failing before D-71? Running them on v12 would tell) and the manipulative fixtures picked first (varies between runs: 100% in v14, 75% in v15 and v16).
 
+
+## D-72 — Client crashes are caught, reported and kept from happening
+
+**Status:** Accepted.
+
+- **Context:** a visitor who opened aihubs.uz from Telegram got Next.js's black "Application error: a client-side exception has occurred" screen, shown in Russian. Next.js only writes that message in English, so the page had been machine-translated, and a translator that swaps React's text nodes crashes React (`NotFoundError: Failed to execute 'removeChild' on 'Node'`, facebook/react#11538). Nothing reported the crash: the server log was clean, so the cause had to be guessed from a screenshot.
+- **Decision (client):**
+  - Page translation is off: `<html translate="no" class="notranslate">` and `<meta name="google" content="notranslate">` (`shared/lib/noTranslate.ts`). The site has its own languages (uz, en, ko); a Russian version is the way to serve Russian readers.
+  - `AppErrorBoundary` in `_app` shows a crash screen (reload, home) instead of the black screen, and clears on the next page. The assistant widget has its own boundary, so a widget crash leaves the page up.
+  - A chunk gone after a deploy (`ChunkLoadError`) reloads the page once per tab (sessionStorage mark, cleared after 30 s on the new build). Next.js already reloads when a whole page fails to load on navigation; this covers `next/dynamic` chunks.
+  - Render crashes, `window` errors and unhandled rejections are posted to the API (production only, each message once, at most 10 per page load).
+  - Browser support: Next.js 14 compiles syntax for Chrome 64+ / Safari 12+ but polyfills only fetch, URL and Object.assign. `src/test/browserSupport.test.ts` keeps newer built-ins (`Array.prototype.at`, `structuredClone`, `replaceAll`, …) out of our code; the one use (`.at(-1)` in the chat thread) was replaced.
+- **Decision (API):** `POST /client-errors` (public, always 204) logs one JSON line per report under `CLIENT_ERROR`: source, name, message, stack, page path (no query or hash), translated, reloaded, build id, user agent. Unknown fields are dropped and each field is cut to a limit. No member id and no address are logged; the address only counts reports (20 per 10 minutes) next to a site cap of 2000 per hour, in memory like the login throttle (D-51).
+  - Read them: `docker compose -f docker-compose.prod.yml logs api | grep CLIENT_ERROR`.
+  - The container's log goes with the container at every `up --build`, so each report is also appended, with its time, to `CLIENT_ERROR_LOG_FILE` (`/app/logs/client-errors.log`, the host's `LOGS_DIR`). The file is rotated at 5 MB, keeping `.1` to `.3`; writes run one at a time, and a failed write is logged once and never fails the request. Unset (development), only the API log has them.
+- **Not chosen:** Sentry or another hosted tracker (an outside service and a dependency for a few reports a day); the DOM patch that lets translation run (it hides React's errors instead of avoiding them).
+
+## D-73 — Telegram reports to the owner: client errors, the assistant's day, visitors
+
+**Status:** Accepted.
+
+- **Context:** D-72 put client errors in a log and a file, but a file nobody opens tells nobody. The owner also wants to see how many people visit and what they ask the AI assistant, while the site is small and he is trying it out himself.
+- **Decision:** one Telegram bot of the owner (Bot API, free; not the paid Gateway of D-68), `ALERT_TELEGRAM_BOT_TOKEN` and `ALERT_TELEGRAM_CHAT_ID` in `api.env`; either unset = nothing is sent. `libs/telegram-alert.ts` (`TelegramAlert`) sends text and files, never throws and never logs the token.
+  - **Client errors:** each error is its own message, sent as it arrives (`ClientErrorAlerts`). The same error (name, message, page) within an hour is counted and the count goes on its next message; at most 30 messages an hour.
+  - **AI assistant:** each question and answer (text and voice) is stored in `assistantlogs`: Tashkent day, channel, the client address, the member's id and nick when signed in, the question, status, answer, picked agents' titles, a drafted brief's title. 30 days, then the TTL index drops it. At 08:00 Tashkent the batch (`AssistantDigestJob`) sends yesterday's as one file, grouped by asker; a day without questions gets one line, so a missing message means the job did not run. Stored raw, with the address and no notice in the widget: the owner's choice while the site has few visitors and he is testing it. With real users this needs a privacy notice (and hashed addresses, or none).
+  - **Visitors:** `deploy/daily-visitors.py`, run by a systemd timer on the host at 08:05 Tashkent, counts yesterday from nginx's access log: unique visitors (address + browser), page views (HTML pages and Next.js `/_next/data` page loads), the top 5 pages, where visitors came from (Telegram, Google, Instagram, direct). Bots and link previews are left out. No code in the site or the API, and no request pays for it.
+- **Not chosen:** a hosted analytics service (a script on every page and a third party for a count a log already holds); grouping errors into one message a minute (the owner wants each on its own).
+

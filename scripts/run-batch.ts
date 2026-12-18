@@ -4,23 +4,25 @@ import { Connection } from 'mongoose';
 import { BatchJobsModule } from '../apps/agentshub-batch/src/batch-jobs.module';
 import { BatchService } from '../apps/agentshub-batch/src/batch.service';
 import { ExchangeRateJob } from '../apps/agentshub-batch/src/exchange-rate.job';
+import { AssistantDigestJob } from '../apps/agentshub-batch/src/assistant-digest.job';
 import { EmbeddingSyncService } from '../apps/agentshub-api/src/components/embedding/embedding-sync.service';
 import { DatabaseModule } from '../apps/agentshub-batch/src/database/database.module';
 import { createScriptContext, isProduction, requireEnv, runScript, ScriptError } from './script-utils';
 
 /**
  * Dev only: runs the batch ranking jobs once by hand, without the scheduler (no crons start), to check them
- * in Compass. Usage: `npm run batch:run -- rollback | products | creators | offers | embeddings | rates | all` (default: all:
+ * in Compass. Usage: `npm run batch:run -- rollback | products | creators | offers | embeddings | rates | digest | all` (default: all:
  * the nightly ranking order, then the offer expiry, D-48). `embeddings` (D-52, not part of all) embeds everything without
  * a current vector, the backfill, in one go (up to 100 000 documents per collection); it needs VOYAGE_API_KEY. `rates`
- * (D-65, not part of all) stores the Central Bank's USD → UZS rate and the USD values of UZS amounts.
+ * (D-65, not part of all) stores the Central Bank's USD → UZS rate and the USD values of UZS amounts. `digest` (D-73, not
+ * part of all) sends yesterday's assistant questions to ALERT_TELEGRAM_CHAT_ID as the morning job does.
  */
 @Module({
 	imports: [ConfigModule.forRoot(), DatabaseModule, BatchJobsModule],
 })
 class BatchScriptModule {}
 
-const jobs = ['rollback', 'products', 'creators', 'offers', 'embeddings', 'rates', 'all'] as const;
+const jobs = ['rollback', 'products', 'creators', 'offers', 'embeddings', 'rates', 'digest', 'all'] as const;
 type Job = (typeof jobs)[number];
 
 async function printTop(connection: Connection): Promise<void> {
@@ -70,6 +72,10 @@ async function main(): Promise<void> {
 		}
 		if (job === 'offers' || job === 'all') {
 			console.log(`batch:run: expired ${await batchService.expireOffers()} offers (D-48)`);
+		}
+		if (job === 'digest') {
+			console.log('batch:run: assistant digest (D-73)', await app.get(AssistantDigestJob).run());
+			return;
 		}
 		if (job === 'rates') {
 			console.log('batch:run: exchange rate (D-65)', await app.get(ExchangeRateJob).sync());

@@ -46,6 +46,7 @@ api, batch ── TLS ──> MongoDB Atlas (production cluster, Frankfurt)
 │  └─ deploy/.env, deploy/api.env   real env files, only on the server
 ├─ AgentsHub-client/     the client repo (git clone)
 ├─ data/uploads/         uploaded images (bind mount; back it up)
+├─ data/logs/            client-errors.log: crashes in visitors' browsers (bind mount, D-72)
 └─ backups/              database dumps
 ```
 
@@ -70,7 +71,7 @@ Ubuntu 24.04 LTS (MongoDB 8.0 and the tests' Node 22 are supported there; do not
 ## 2. First deploy
 
 ```bash
-sudo mkdir -p /opt/aihubs/data/uploads /opt/aihubs/backups
+sudo mkdir -p /opt/aihubs/data/uploads /opt/aihubs/data/logs /opt/aihubs/backups
 sudo chown -R jonik:jonik /opt/aihubs
 chmod 755 /opt/aihubs /opt/aihubs/data /opt/aihubs/data/uploads   # nginx (www-data) reads uploads
 
@@ -144,7 +145,49 @@ sudo docker compose -f docker-compose.prod.yml logs -f --tail=100 api     # or b
 sudo docker stats --no-stream
 ```
 
-Logs rotate at 10 MB × 5 files per container (`x-logging`).
+Logs rotate at 10 MB × 5 files per container (`x-logging`), and a container's log is gone once `up --build`
+replaces the container.
+
+Crashes in visitors' browsers (D-72) are also kept in a file on the host, one JSON line each, which outlives
+deploys (rotated at 5 MB, `.1` to `.3` kept):
+
+```bash
+tail -n 20 /opt/aihubs/data/logs/client-errors.log              # the latest 20
+grep '"translated":true' /opt/aihubs/data/logs/client-errors.log  # the page was machine-translated
+grep -c Telegram /opt/aihubs/data/logs/client-errors.log          # how many came from Telegram's browser
+```
+
+The folder must belong to the deploy user (the container runs as `node`, uid 1000). If the api can't write it, the
+reports stay in the api log and one `Client error file … not written` line says why.
+
+## 5a. Telegram reports (D-73)
+
+One bot (`ALERT_TELEGRAM_BOT_TOKEN`, `ALERT_TELEGRAM_CHAT_ID` in `deploy/api.env`; then
+`up -d --force-recreate api batch`) sends the owner:
+
+- **each client error** as it happens (the same error again within an hour is counted into its next message; at
+  most 30 messages an hour);
+- **08:00 Tashkent:** yesterday's AI assistant questions and answers as a file, `assistant-YYYY-MM-DD.txt`, grouped
+  by asker (the member's nick, else the address). The batch sends it; questions are kept 30 days (`assistantlogs`,
+  TTL index);
+- **08:05 Tashkent:** yesterday's visitors from nginx's access log (`deploy/daily-visitors.py`, a systemd timer on
+  the host): visitors, page views, top pages, where visitors came from. Bots and link previews are left out.
+
+Install the visitors timer (once; again after a change to the unit files):
+
+```bash
+sudo cp /opt/aihubs/AgentsHub/deploy/systemd/aihubs-visitors.service /opt/aihubs/AgentsHub/deploy/systemd/aihubs-visitors.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now aihubs-visitors.timer
+```
+
+Use:
+
+```bash
+sudo python3 /opt/aihubs/AgentsHub/deploy/daily-visitors.py --dry-run          # yesterday, printed, not sent
+sudo python3 /opt/aihubs/AgentsHub/deploy/daily-visitors.py --day 2026-12-18   # a given day, sent
+sudo journalctl -u aihubs-visitors.service -n 20
+```
 
 ## 6. Backups
 

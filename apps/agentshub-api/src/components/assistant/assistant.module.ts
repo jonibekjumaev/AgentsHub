@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import AssistantLogSchema from '../../schemas/AssistantLog.model';
 import AssistantUsageSchema from '../../schemas/AssistantUsage.model';
 import ProductSchema from '../../schemas/Product.model';
 import { AuthModule } from '../auth/auth.module';
@@ -9,6 +10,7 @@ import { AiWritingService } from './ai-writing.service';
 import { AssistantRetriever } from './assistant-retriever';
 import { AssistantSpeechController } from './assistant-speech.controller';
 import { AssistantSpeechService } from './assistant-speech.service';
+import { AssistantLogService } from './assistant-log.service';
 import { AssistantUsageService } from './assistant-usage.service';
 import { AssistantVoiceService } from './assistant-voice.service';
 import { AssistantResolver } from './assistant.resolver';
@@ -35,6 +37,7 @@ export const ttsProvider = { provide: TextToSpeechProvider, useFactory: () => tt
 		MongooseModule.forFeature([
 			{ name: 'Product', schema: ProductSchema },
 			{ name: 'AssistantUsage', schema: AssistantUsageSchema },
+			{ name: 'AssistantLog', schema: AssistantLogSchema },
 		]),
 		AuthModule,
 		EmbeddingModule,
@@ -48,6 +51,7 @@ export const ttsProvider = { provide: TextToSpeechProvider, useFactory: () => tt
 		AssistantSpeechService,
 		AssistantRetriever,
 		AssistantUsageService,
+		AssistantLogService,
 		llmProvider,
 		speechProvider,
 		ttsProvider,
