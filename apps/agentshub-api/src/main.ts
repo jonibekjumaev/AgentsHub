@@ -4,7 +4,7 @@ import { AppModule } from './app.module';
 import { configureApp, useUploads } from './app.setup';
 import * as express from 'express';
 import { WsAdapter } from '@nestjs/platform-ws';
-import { corsOrigins } from './libs/config';
+import { corsOrigins, portFromEnv } from './libs/config';
 import { registerProcessHandlers } from './libs/process-handlers';
 
 async function bootstrap() {
@@ -22,10 +22,11 @@ async function bootstrap() {
 	useUploads(app);
 	app.use('/uploads', express.static('./uploads'));
 
-	console.log('localhost:', process.env.PORT_API);
+	const port = portFromEnv(process.env.PORT_API, 3000);
+	console.log('localhost:', port);
 
 	app.useWebSocketAdapter(new WsAdapter(app));
-	await app.listen(process.env.PORT_API ?? 3000);
+	await app.listen(port);
 }
 bootstrap().catch((error) => {
 	console.error('Bootstrap failed:', error);

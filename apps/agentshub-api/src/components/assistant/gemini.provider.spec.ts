@@ -163,6 +163,13 @@ describe('llmProviderFromEnv (D-57)', () => {
 		expect(chosen.model).toBe('gemini-3.6-flash');
 	});
 
+	it('treats an empty or blank LLM_PROVIDER as not set and takes the key found (B25)', () => {
+		expect(llmProviderFromEnv({ GEMINI_API_KEY: 'g', LLM_PROVIDER: '' })).toBeInstanceOf(GeminiLlmProvider);
+		expect(llmProviderFromEnv({ GEMINI_API_KEY: 'g', LLM_PROVIDER: '   ' })).toBeInstanceOf(GeminiLlmProvider);
+		expect(llmProviderFromEnv({ ANTHROPIC_API_KEY: 'a', LLM_PROVIDER: '' })).toBeInstanceOf(ClaudeLlmProvider);
+		expect(llmProviderFromEnv({ LLM_PROVIDER: '' })).toBeInstanceOf(DisabledLlmProvider);
+	});
+
 	it('is disabled when LLM_PROVIDER names a provider without its key, or an unknown one', () => {
 		expect(llmProviderFromEnv({ ANTHROPIC_API_KEY: 'a', LLM_PROVIDER: 'gemini' })).toBeInstanceOf(DisabledLlmProvider);
 		expect(llmProviderFromEnv({ GEMINI_API_KEY: 'g', LLM_PROVIDER: 'openai' })).toBeInstanceOf(DisabledLlmProvider);

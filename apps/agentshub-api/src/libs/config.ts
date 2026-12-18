@@ -154,6 +154,17 @@ export const clientErrorLogFile = (value = process.env.CLIENT_ERROR_LOG_FILE): s
 export const clientErrorLogMaxBytes = 5 * 1024 * 1024;
 export const clientErrorLogKeep = 3;
 
+/**  PORTS  **/
+
+/**
+ * B26: the port an app listens on, from PORT_API / PORT_BATCH. Empty, blank or not a port number (a line left blank
+ * in an env file gives '') = the fallback; `value ?? fallback` kept '' and Node then listened on a random port.
+ */
+export const portFromEnv = (value: string | undefined, fallback: number): number => {
+	const port = Number((value ?? '').trim());
+	return Number.isInteger(port) && port > 0 && port <= 65535 ? port : fallback;
+};
+
 /**  TELEGRAM ALERTS (D-73)  **/
 
 // the owner's bot (Bot API, free; not the paid Gateway of D-68) and chat; either unset = no messages (development)

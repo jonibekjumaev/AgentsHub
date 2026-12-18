@@ -602,6 +602,22 @@ These fixes are made on today's Nestar code, before step 3, and they use today's
   - **API:** no change for the clients; `getVisited` orders by the latest visit.
   - **Verify:** `view/view.service.spec.ts` (upsert filter, first vs repeat view, lost race, other errors rethrown, admin). The member / product / brief specs check the new call. E2e (`who viewed your profile`): a second visit keeps `memberViews` at +1 and moves `visitedAt` later; checked on the in-memory MongoDB, not in the unit tests.
 
+- [x] **B25 — An empty `LLM_PROVIDER=` switched the AI assistant off although a key was set**
+  - **When:** found in production (December 2026): the assistant answered "No agents matched" with plain search results only; the API log said `No an LLM key`.
+  - **Where:** `llmProviderFromEnv` (`assistant/llm-provider.from-env.ts`).
+  - **Problem:** `api.env` had the line `LLM_PROVIDER=` with no value. `env.LLM_PROVIDER?.trim()` gave `''`, and `'' ?? fallback` keeps `''` (`??` only falls back on `null` and `undefined`), so no vendor was chosen and the key found (`GEMINI_API_KEY`) was ignored. Worked around in production by writing `LLM_PROVIDER=gemini`.
+  - **Fix:** an empty or blank `LLM_PROVIDER` counts as not set (`|| undefined`), like a missing line: the first key found is used, as documented (D-57).
+  - **API:** no change.
+  - **Verify:** `gemini.provider.spec.ts`: an empty and a blank `LLM_PROVIDER` with a Gemini key gives Gemini, with a Claude key Claude, with no key the disabled provider. Without the fix the first three fail.
+
+- [x] **B26 — An empty `PORT_API=` / `PORT_BATCH=` made an app listen on a random port**
+  - **When:** found next to B25, looking for the same `env ?? fallback` pattern.
+  - **Where:** `api/main.ts` (`PORT_API ?? 3000`) and `batch/main.ts` (`PORT_BATCH ?? 3008`).
+  - **Problem:** a blank line in an env file gives `''`, `'' ?? 3000` keeps `''`, and `listen('')` lets the OS pick a free port: the app starts and looks healthy in its log, but nginx and the compose healthcheck can't reach it. Production was safe only because compose sets `PORT_API: '3005'`.
+  - **Fix:** `portFromEnv(value, fallback)` in `libs/config.ts`: a trimmed whole number from 1 to 65535, anything else (missing, empty, blank, text, 0, too large) the fallback. Both `main.ts` use it and log the port they really listen on.
+  - **API:** no change.
+  - **Verify:** `libs/config.spec.ts` (`portFromEnv (B26)`): valid and trimmed values are taken, the seven bad ones fall back.
+
 ---
 
 ## Step 3 — Config (package names, DB name, env, app names)

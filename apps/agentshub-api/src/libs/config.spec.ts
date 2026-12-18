@@ -10,6 +10,7 @@ import {
 	lookupFollowingData,
 	lookupMember,
 	lookupVisit,
+	portFromEnv,
 	shapeInToMongoObjectId,
 	unwindKeepingItem,
 	validUploadTargets,
@@ -107,5 +108,22 @@ describe('corsOrigins (D-62)', () => {
 		expect(() => corsOrigins('aihubs.uz', true)).toThrow('not an origin');
 		expect(() => corsOrigins('https://aihubs.uz/app', false)).toThrow('not an origin');
 		expect(() => corsOrigins('*', false)).toThrow('not an origin');
+	});
+});
+
+describe('portFromEnv (B26)', () => {
+	it('takes a port number, trimmed', () => {
+		expect(portFromEnv('3005', 3000)).toBe(3005);
+		expect(portFromEnv(' 3008 ', 3000)).toBe(3008);
+	});
+
+	it('falls back when the value is missing, empty, blank or not a port', () => {
+		expect(portFromEnv(undefined, 3000)).toBe(3000);
+		expect(portFromEnv('', 3000)).toBe(3000);
+		expect(portFromEnv('   ', 3008)).toBe(3008);
+		expect(portFromEnv('abc', 3000)).toBe(3000);
+		expect(portFromEnv('0', 3000)).toBe(3000);
+		expect(portFromEnv('70000', 3000)).toBe(3000);
+		expect(portFromEnv('30.5', 3000)).toBe(3000);
 	});
 });
