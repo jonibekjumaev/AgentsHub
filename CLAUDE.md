@@ -55,6 +55,7 @@ The code is still almost entirely Nestar. Main conversions:
 | `npm test` | Unit tests (`apps/**/*.spec.ts`, config in the `jest` key of `package.json`). No database and no `.env` needed; about 15 s. `npm run test:cov` adds coverage into `coverage/` |
 | `npm run test:e2e` | API e2e smoke suite (`apps/agentshub-api/test/app.e2e-spec.ts`) on a throwaway in-memory MongoDB (D-32), `--runInBand`. Never touches the dev database |
 | `npm run test:e2e:batch` | Batch e2e spec on the same in-memory MongoDB setup (D-32) |
+| `npm run e2e:server` | The API for the client's browser tests (Playwright, AgentsHub-client repo `yarn e2e`): the real app on a throwaway in-memory MongoDB at port 3005, codes kept instead of emailed, test-only `/__e2e/*` routes (only in `test/e2e/e2e-server.ts`). Never touches the dev database |
 | `npm run seed` | Dev only (refuses `NODE_ENV=production`). Deletes and recreates the `seed_*` members and their data through the services; creates the admin if missing. Needs `SEED_PASSWORD` and the `ADMIN_*` keys |
 | `npm run create-admin` | Creates the `ADMIN_NICK` admin if missing, never changes an existing one (D-14). Allowed in production |
 | `npm run migrate:legacy` | Dev only. Dry run of the Nestar → AgentsHub data fixes (D-34): prints the database, then per collection and rule how many documents would change, and problems to fix by hand. `-- --apply` writes; back up first |
