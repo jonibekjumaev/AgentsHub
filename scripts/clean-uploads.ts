@@ -51,8 +51,8 @@ async function main(): Promise<void> {
 		console.log(`clean:uploads: database "${connection.db?.databaseName}" on ${connection.host}`);
 		console.log(`clean:uploads: ${apply ? 'APPLY: deleting orphans' : 'DRY RUN: nothing is deleted (add --apply)'}`);
 
-		// every document, whatever its status: a blocked member or a hidden article may come back
-		const [members, boardArticles] = await Promise.all([
+		// every document, whatever its status: a blocked member, a hidden article or a deleted product may come back
+		const [members, boardArticles, products] = await Promise.all([
 			connection
 				.collection('members')
 				.find({}, { projection: { memberImage: 1 } })
@@ -61,10 +61,15 @@ async function main(): Promise<void> {
 				.collection('boardArticles')
 				.find({}, { projection: { articleImage: 1 } })
 				.toArray(),
+			connection
+				.collection('products')
+				.find({}, { projection: { productImages: 1 } })
+				.toArray(),
 		]);
 		const references = collectReferences({
 			members: members as { memberImage?: unknown }[],
 			boardArticles: boardArticles as { articleImage?: unknown }[],
+			products: products as { productImages?: unknown }[],
 		});
 
 		const files = (await Promise.all(scannedUploadDirs.map(listFiles))).flat();

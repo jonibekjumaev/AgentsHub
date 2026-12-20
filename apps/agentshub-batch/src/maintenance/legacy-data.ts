@@ -90,6 +90,16 @@ const timestamps: Rule = (doc, fix) => {
 	}
 };
 
+/** A non-null array (e.g. productImages, D-74): missing or not an array → []. Never touches one that's already there. */
+const arrayField =
+	(field: string): Rule =>
+	(doc, fix) => {
+		if (!Array.isArray(doc[field])) {
+			fix.$set[field] = [];
+			fix.rules.push(`${field} missing → []`);
+		}
+	};
+
 const unsetField =
 	(field: string): Rule =>
 	(doc, fix) => {
@@ -163,8 +173,10 @@ export const legacyRules: Record<string, Rule[]> = {
 		productPricing,
 		stringField('productTitle'),
 		stringField('productDesc', ''),
-		// D-61: agents have no images; the field is dropped and its files become orphans for clean:uploads
-		unsetField('productImages'),
+		// D-74 (supersedes D-61): a product saved before images existed has no such field; GraphQL's
+		// Product.productImages is non-nullable, so a missing field (not just [], which is already fine) crashes
+		// every list/detail read that reaches it (B25) — default it in, same as the other array/counter fields here
+		arrayField('productImages'),
 		...['productViews', 'productLikes', 'productComments', 'productRank'].map(counter),
 		requiredField('memberId'),
 		timestamps,

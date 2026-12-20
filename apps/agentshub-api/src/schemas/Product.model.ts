@@ -56,6 +56,12 @@ const ProductSchema = new Schema(
 			type: [String],
 		},
 
+		// D-74: optional images; [] when the creator uploaded none (supersedes D-61's removal of this field)
+		productImages: {
+			type: [String],
+			default: [],
+		},
+
 		productViews: {
 			type: Number,
 			default: 0,

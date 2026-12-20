@@ -1,6 +1,11 @@
 import { Types } from 'mongoose';
 import { invalidFields, without } from '../../../../test/utils/validate-dto';
-import { productDemoUrlMaxLength, productDescMaxLength, productDescMinLength } from '../../config';
+import {
+	productDemoUrlMaxLength,
+	productDescMaxLength,
+	productDescMinLength,
+	productImagesMaxCount,
+} from '../../config';
 import { AgentCategory } from '../../enums/agent-category.enum';
 import { ProductPricing, ProductStatus } from '../../enums/product.enum';
 import { AllProductsInquiry, CreatorProductsInquiry, ProductInput, ProductsInquiry } from './product.input';
@@ -91,6 +96,29 @@ describe.each([
 		expect(await invalidFields(cls, { ...base, productPrice: '49' })).toEqual(['productPrice']);
 		expect(await invalidFields(cls, { ...base, productPrice: null })).toEqual([]);
 	});
+
+	describe('productImages: optional, at most 5 (D-74)', () => {
+		it.each([
+			['no images', []],
+			['one image', ['uploads/product/a.webp']],
+			[
+				`${productImagesMaxCount} images`,
+				Array.from({ length: productImagesMaxCount }, (_, i) => `uploads/product/${i}.webp`),
+			],
+		])('accepts %s', async (_label, productImages) => {
+			expect(await invalidFields(cls, { ...base, productImages })).toEqual([]);
+		});
+
+		it.each([
+			[
+				`${productImagesMaxCount + 1} images`,
+				Array.from({ length: productImagesMaxCount + 1 }, (_, i) => `uploads/product/${i}.webp`),
+			],
+			['a non-string entry', [5]],
+		])('rejects %s', async (_label, productImages) => {
+			expect(await invalidFields(cls, { ...base, productImages })).toEqual(['productImages']);
+		});
+	});
 });
 
 describe('ProductInput only', () => {
@@ -115,12 +143,17 @@ describe('ProductUpdate only', () => {
 		expect(await invalidFields(ProductUpdate, { _id: 'abc' })).toEqual(['_id']);
 	});
 
-	it.each(['productCategory', 'productStatus', 'productPricing', 'productTitle', 'productTags', 'productDesc'])(
-		'rejects null for %s (B11, D-18)',
-		async (field) => {
-			expect(await invalidFields(ProductUpdate, { ...update, [field]: null })).toEqual([field]);
-		},
-	);
+	it.each([
+		'productCategory',
+		'productStatus',
+		'productPricing',
+		'productTitle',
+		'productTags',
+		'productDesc',
+		'productImages',
+	])('rejects null for %s (B11, D-18, D-74)', async (field) => {
+		expect(await invalidFields(ProductUpdate, { ...update, [field]: null })).toEqual([field]);
+	});
 
 	it("rejects '' for productDesc: the description can't be cleared (D-18)", async () => {
 		expect(await invalidFields(ProductUpdate, { ...update, productDesc: '' })).toEqual(['productDesc']);

@@ -78,6 +78,9 @@ export const productDemoUrlMaxLength = 500;
 export const productTagsMaxCount = 10;
 export const productTagMaxLength = 30;
 
+// D-74: images are optional (0 is valid); a creator who uploads any keeps at most this many, the first is the cover
+export const productImagesMaxCount = 5;
+
 /**
  * D-62: the browser origins allowed to call the API, from CORS_ORIGINS ("https://aihubs.uz,https://www.aihubs.uz").
  * Each entry must be a bare origin (scheme and host, no path); a trailing slash is dropped. Unset in development:
@@ -444,8 +447,8 @@ export const getSerialForImage = (filename: string) => {
 	return uuidv4() + ext;
 };
 
-// D-61: agents have no images, so 'product' is no longer an upload target
-export const validUploadTargets = ['member', 'article'];
+// D-74: 'product' is an upload target again (optional product images, supersedes D-61)
+export const validUploadTargets = ['member', 'article', 'product'];
 export const getUploadPath = (target: string, imageName: string): string | null => {
 	if (!validUploadTargets.includes(target)) return null;
 

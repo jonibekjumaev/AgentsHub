@@ -22,6 +22,7 @@ import {
 	productDemoUrlMaxLength,
 	productDescMaxLength,
 	productDescMinLength,
+	productImagesMaxCount,
 	productTagMaxLength,
 	productTagsMaxCount,
 } from '../../config';
@@ -89,6 +90,14 @@ export class ProductUpdate {
 	@Length(productDescMinLength, productDescMaxLength)
 	@Field(() => String, { nullable: true })
 	productDesc?: string;
+
+	// D-74: leave out to keep the stored images; reject null; send [] to remove all of them
+	@ValidateIf((o: ProductUpdate) => o.productImages !== undefined)
+	@IsArray()
+	@ArrayMaxSize(productImagesMaxCount)
+	@IsString({ each: true })
+	@Field(() => [String], { nullable: true })
+	productImages?: string[];
 
 	deletedAt?: Date;
 }

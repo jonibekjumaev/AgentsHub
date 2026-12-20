@@ -49,7 +49,7 @@ describe('getUploadPath (S2)', () => {
 	it('rejects a target outside the whitelist', () => {
 		expect(getUploadPath('../../tmp', 'abc.png')).toBeNull();
 		expect(getUploadPath('property', 'abc.png')).toBeNull();
-		expect(getUploadPath('product', 'abc.png')).toBeNull(); // D-61: agents have no images
+		expect(getUploadPath('brief', 'abc.png')).toBeNull(); // briefs have no images either
 	});
 
 	it('rejects a file name that leaves the target folder', () => {

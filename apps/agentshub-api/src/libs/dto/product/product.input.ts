@@ -29,6 +29,7 @@ import {
 	productDemoUrlMaxLength,
 	productDescMaxLength,
 	productDescMinLength,
+	productImagesMaxCount,
 	productTagMaxLength,
 	productTagsMaxCount,
 	searchTextMaxLength,
@@ -84,6 +85,14 @@ export class ProductInput {
 	@Length(productDescMinLength, productDescMaxLength)
 	@Field(() => String)
 	productDesc!: string;
+
+	// D-74: optional; [] (or left out) means no image. Each entry is a path saved by imagesUploader(target: "product")
+	@IsOptional()
+	@IsArray()
+	@ArrayMaxSize(productImagesMaxCount)
+	@IsString({ each: true })
+	@Field(() => [String], { nullable: true })
+	productImages?: string[];
 
 	memberId?: ObjectId;
 }

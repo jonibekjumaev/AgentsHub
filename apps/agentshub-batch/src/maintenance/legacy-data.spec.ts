@@ -42,6 +42,7 @@ const validProduct = {
 	productPrice: 10,
 	productTitle: 'Bot',
 	productDesc: 'desc',
+	productImages: [] as string[],
 	productViews: 0,
 	productLikes: 0,
 	productComments: 0,
@@ -115,10 +116,14 @@ describe('legacy data migration planner (B22, D-34)', () => {
 			});
 		});
 
-		it('drops the old productImages: agents have no images (D-61)', () => {
-			expect(toUpdate(planFix('products', { ...validProduct, productImages: ['uploads/product/a.png'] }))).toEqual({
-				$unset: { productImages: '' },
+		it('missing productImages → [] (B25, D-74): old products predate the field, and it is non-nullable', () => {
+			expect(toUpdate(planFix('products', omit(validProduct, 'productImages')))).toEqual({
+				$set: { productImages: [] },
 			});
+		});
+
+		it('a product that already has productImages, empty or not, needs nothing for it', () => {
+			expect(planFix('products', { ...validProduct, productImages: ['uploads/product/a.png'] }).rules).toEqual([]);
 		});
 
 		it('D-03: missing pricing → ONE_TIME with a price, CUSTOM without one', () => {

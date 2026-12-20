@@ -38,6 +38,11 @@ export class Product {
 	@Field(() => [String], { nullable: true })
 	productTags?: string[];
 
+	// D-74: optional (unlike the old required productImages, D-61); [] when the creator uploaded none. The first
+	// path is the cover shown on cards; the client reads the array for any detail-page gallery
+	@Field(() => [String])
+	productImages!: string[];
+
 	@Field(() => Int)
 	productViews!: number;
 

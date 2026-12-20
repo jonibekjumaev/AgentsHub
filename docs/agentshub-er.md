@@ -77,6 +77,7 @@ Removed from Nestar: `memberAddress`, `memberProperties`.
 | productPriceUsd | double | | | D-65: the price in USD (UZS at the bank rate), for the filter and sort; missing with no price or no rate |
 | productDemoUrl | string | | | must be a valid http(s) URL, max 500 characters |
 | productTags | string[] | | | free tags, e.g. "telegram", "crm"; max 10, 1–30 characters each; saved trimmed, lowercased and without duplicates |
+| productImages | string[] | NN | | default `[]`; optional (D-74, supersedes D-61), at most `productImagesMaxCount` (5) uploaded paths; the first is the cover shown on cards |
 | productViews | int | NN | | default 0 |
 | productLikes | int | NN | | default 0 |
 | productComments | int | NN | | default 0 |

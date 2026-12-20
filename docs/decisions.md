@@ -1420,7 +1420,7 @@
 
 ## D-61 — Agents have no images
 
-**Status:** Accepted
+**Status:** Superseded by D-74.
 
 - **Context:** The agent card (home, catalog) became text-first: title, creator, category, tags and price, no picture. Images were still required when creating an agent (1–10), and still shown in six smaller places: the detail page gallery, the thumbnails of the creator's other agents, the SEO preview image, the dashboard's Recent agents and My agents table, the creator profile and the assistant's pick rows. Creators had to upload a picture the main surfaces never show, and most AI agents have nothing to photograph.
 - **Options:** A. keep images, but optional; B. remove them everywhere.
@@ -1660,4 +1660,24 @@
   - **AI assistant:** each question and answer (text and voice) is stored in `assistantlogs`: Tashkent day, channel, the client address, the member's id and nick when signed in, the question, status, answer, picked agents' titles, a drafted brief's title. 30 days, then the TTL index drops it. At 08:00 Tashkent the batch (`AssistantDigestJob`) sends yesterday's as one file, grouped by asker; a day without questions gets one line, so a missing message means the job did not run. Stored raw, with the address and no notice in the widget: the owner's choice while the site has few visitors and he is testing it. With real users this needs a privacy notice (and hashed addresses, or none).
   - **Visitors:** `deploy/daily-visitors.py`, run by a systemd timer on the host at 08:05 Tashkent, counts yesterday from nginx's access log: unique visitors (address + browser), page views (HTML pages and Next.js `/_next/data` page loads), the top 5 pages, where visitors came from (Telegram, Google, Instagram, direct). Bots and link previews are left out. No code in the site or the API, and no request pays for it.
 - **Not chosen:** a hosted analytics service (a script on every page and a third party for a count a log already holds); grouping errors into one message a minute (the owner wants each on its own).
+
+## D-74 — Agents have optional images (supersedes D-61)
+
+**Status:** Accepted
+
+- **Context:** D-61 removed `productImages` entirely: the main surfaces (home, catalog) are text-first and most agents have nothing to photograph. The owner now wants the catalog card to show a creator's real photo when one was uploaded, with a plain, unpainted header when it wasn't — closer to how the old Nestar property cards looked than to a flat text row. D-61 itself named this path ("images can return later as an optional field … that is a new decision, not a rollback").
+- **Options:** A. keep D-61 (no images; the catalog stays a text-first list); B. bring `productImages` back as optional (0 is valid), so a card renders its real cover photo when the creator uploaded one and a plain, untinted header when not.
+- **Decision:** B.
+  - `productImages?: string[]` returns to `Product`, `ProductInput` and `ProductUpdate`; `productImagesMaxCount = 5` (`libs/config.ts`). Unlike the old pre-D-61 field, it is **optional**: omitted/`[]` means no image, not a validation error. The first path is the cover shown on cards; the rest are for a future detail-page gallery (out of scope for this pass, see below).
+    - `ProductInput.productImages`: `@IsOptional() @IsArray() @ArrayMaxSize(productImagesMaxCount) @IsString({ each: true })`.
+    - `ProductUpdate.productImages`: same validators, `@ValidateIf` rejects `null` (can't be cleared with `null`); send `[]` to remove every image.
+    - `Product.model.ts`: `productImages: { type: [String], default: [] }`.
+  - `"product"` is a valid upload target again (`validUploadTargets`), so `imageUploader`/`imagesUploader(…, "product")` work as they did before D-61; `libs/upload.ts` needed no changes (target-agnostic).
+  - `uploads/product/` is scanned again by the orphan cleanup (D-36) like any other upload folder, through `validUploadTargets`, not as a retired folder; `collectReferences` now also flattens every product's `productImages`. `retiredUploadDirs` is `[]` (kept for a future retirement, not removed).
+  - Client (`AgentsHub-client`): `AgentCardFragment` gains `productImages`; the catalog card header shows the first image when present (with a category badge overlay) and, when absent, drops straight to the title with no reserved blank box — no painted/tinted placeholder background either way. `AgentForm` gets an optional image-upload step (at most `productImagesMaxCount`).
+- **Out of scope for this pass:** the other five D-61-listed surfaces (detail-page gallery, creator's-other-agents thumbnails, SEO `og:image`, dashboard Recent/My agents tables, creator profile, assistant's pick rows) still render with no image; they may pick up `productImages` in a later pass.
+- **Reason:** a real photo (the agent's own UI, a mascot, a result screenshot) helps a browsing visitor recognize a listing and is worth showing when a creator bothers to provide one; the catalog card shouldn't show either a forced placeholder tint or a wasted blank header, so the layout reacts to whether `productImages` is empty.
+- **Consequence:**
+  - The GraphQL type changes (`productImages` is back), so the client and the API ship together; run `yarn codegen` in the client against the updated schema before touching its agent-card/form code.
+  - **B25 (found live, after this pass shipped):** a product saved before `productImages` existed (D-61-era, or older) has no such key in Mongo. The schema's `default: []` does **not** cover it on read, unlike claimed in an earlier draft of this entry — `default` only applies when Mongoose builds a document from scratch or hydrates one via a non-`.lean()` `find`/`findOne`; it is never applied by `.lean()` or `.aggregate()`, which is how `getProducts`, `getProduct`, `getCreatorProducts`, `getAllProductsByAdmin` and the favorites/visited lookups all read products. On real (non-test) data missing the field, GraphQL's non-nullable `Product.productImages` throws `Cannot return null for non-nullable field` and the list/detail call fails outright. Fixed the way D-34 already decided this class of problem gets fixed, not with ad-hoc resolver-level defaults: `maintenance/legacy-data.ts`'s stale `unsetField('productImages')` (left over from D-61, and itself wrong since D-74 — it would have stripped a creator's real images) is replaced with a new `arrayField(field)` rule (missing or non-array → `$set: []`), applied to `productImages` in the `products` rules. Run `npm run migrate:legacy` (dry run) then `-- --apply` against a real database to backfill it; the in-memory test/e2e databases are always created fresh under the current schema and never hit this.
 
